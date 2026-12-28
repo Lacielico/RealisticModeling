@@ -69,7 +69,8 @@ Tool documentation: [Codex](https://developers.openai.com/codex/skills), [Cursor
 - Loops: second 0 against second 8 differs by 0 to 0.01 % in the particle, dune, snow and mountain scenes. The waterfall differs by 9 %, so its film needs the hidden seam.
 - Film samples: 12 pictures averaged into one frame keep the same colours as a single picture (average within 0.4 of 255), with smoother leaves and edges. Tested on built-in graphics at small sizes only.
 - Walking: 9 rules hold (speed, slopes, trunks, water, jumping, the same path at 30, 60 and 144 pictures a second). With real key presses on an Intel UHD chip, the forest ran at 53 to 56 a second and the waterfall at 43 to 46, both drawn at 768 to 786 pixels wide, with feet at most 3 cm off the ground.
-- Not tested: a real phone, touch controls, anything in Unity, Unreal or Godot, and the techniques marked "no" in `references/techniques.md`.
+- Touch: 10 rules hold with two simulated thumbs in a phone-sized Chrome window (left walks, right looks, both at once, lifting stops). An older Intel UHD 620 chip drew the forest at 34 to 43 a second there, 506 pixels wide.
+- Not tested: a real phone, anything in Unity, Unreal or Godot, and the techniques marked "no" in `references/techniques.md`.
 - The river scene ran at 50 frames a second on one laptop's built-in Intel graphics, in the light version. The time each single effect costs was not measured.
 - Claude Code: the skill was built and its scripts and scenes were run there.
 - Codex 0.147: it lists the skill and picks it by itself for an everyday request. A full build in Codex has not been tested.

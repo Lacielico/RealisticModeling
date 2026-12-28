@@ -141,12 +141,15 @@ if (made.walk && (plan.play === 'walk' || Q.has('walk'))) {
   window.realWalker = walker;
   if (!Q.has('still')) {
     const hint = Object.assign(document.createElement('div'), {
-      textContent: 'Click to look. W A S D to walk, Shift to run, Space to jump.',
+      textContent: matchMedia('(pointer: coarse)').matches
+        ? 'Left thumb walks, right thumb looks.'
+        : 'Click to look. W A S D to walk, Shift to run, Space to jump.',
     });
     hint.style.cssText =
       'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:8px;background:#000a;color:#fff;font:16px/1.4 system-ui;pointer-events:none';
     document.body.append(hint);
     addEventListener('keydown', () => hint.remove(), { once: true });
+    canvas.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && hint.remove());
   }
 }
 window.realReady = true;

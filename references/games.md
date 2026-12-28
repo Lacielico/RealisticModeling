@@ -10,6 +10,7 @@ Add `"play": "walk"` to plan.json (the planner does this for "game" and "walk ar
 ```
 node scripts/test_game.mjs                                              walking rules, no browser needed
 node scripts/play.mjs assets/web out --gpu low --params "plan=plan.json&tier=low"     walks with real key presses and measures
+node scripts/play.mjs assets/web out --touch --size 844x390 --params "plan=plan.json&tier=low"    the same with two simulated thumbs
 ```
 
 It is a start, not a game engine: one person, about 20 m around the start, round blocks for trunks, stones and houses. No enemies, sound, saving, visible body or gamepad. Rooms and products are not walkable.

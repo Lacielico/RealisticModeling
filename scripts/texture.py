@@ -176,10 +176,11 @@ def brick(F, col):
 
 
 def wood(F, col):
-    e, i, j = F.grid(1, 5, 0.37, y=F.y)
+    rows = 6  # even, or the first and last row line up their joints where tiles meet
+    e, i, j = F.grid(1, rows, 0.37, y=F.y)
     s = i * 7.3
     warp = F.fbm(3, 4) * 0.05
-    g = F.y * 5 + warp * 8 + s
+    g = F.y * rows + warp * 8 + s
     ring = 0.5 + 0.5 * np.sin((g * 3 + F.fbm(2, 3, fy=6) * 2.2) * 2 * np.pi)
     fib = F.fbm(6, 4, fy=160)
     pore = smooth(0.25, 0.6, F.noise(10, 220))
@@ -502,9 +503,13 @@ def check(folder):
         a = a.reshape(*a.shape[:2], -1)
         worst = 0
         for ax in (0, 1):
-            inside = np.abs(np.diff(a, axis=ax)).mean(axis=(1 - ax, 2))
-            wrap = np.abs(np.take(a, 0, ax) - np.take(a, -1, ax)).mean()
-            worst = max(worst, (wrap + 1e-3) / (np.quantile(inside, 0.995) + 1e-3))
+            steps = lambda px: np.abs(np.roll(a, -px, ax) - a).mean(axis=(1 - ax, 2)) + 1e-3
+            one, two = steps(1), steps(2)
+            seam = one[-1] / np.quantile(one[:-1], 0.995)
+            # a gap between planks may lie exactly on the tile edge: fine when it is no stronger than the gaps inside.
+            # Compared two pixels apart, because a gap inside is often spread over two.
+            gap = two[-2:].max() / two[:-2].max()
+            worst = max(worst, gap if gap < 1.1 else seam)
         say(worst < 1.35, f"{k} seam: {worst:.2f} times the strongest normal step (below 1.35 is invisible)")
     met = get("metalness") / 255 if (d / "metalness.png").exists() else np.zeros(get("color").shape[:2])
     c = get("color").mean(-1)
