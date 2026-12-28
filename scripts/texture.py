@@ -67,7 +67,7 @@ class Field:
             t = t + a * self.noise(f * 2**o, (fy or f) * 2**o, **k)
             s += a
             a *= gain
-        return t / s
+        return t / s if s else np.zeros_like(self.x)  # small pictures cannot hold the finest noise
 
     def cells(self, fx, fy=None, jitter=0.8, x=None, y=None):
         """Nearest cell: distance to the border between cells, distance to its centre, and a random value per cell."""

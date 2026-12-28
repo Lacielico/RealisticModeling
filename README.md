@@ -123,4 +123,8 @@ The techniques come from published work, linked in each guide. No code was copie
 
 ## Licence
 
-No licence has been chosen yet.
+Free for personal and commercial work, including client work. You may not claim, re-upload or resell the skill itself. See [LICENSE.md](LICENSE.md).
+
+Made by [Win Technologies](https://wintechnologies.id). If you publish the starter code, credit is needed. On finished work it is welcome:
+
+> Made with Realistic Modeling by Win Technologies (https://wintechnologies.id)

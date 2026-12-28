@@ -20,7 +20,7 @@ TOOLS = {
     "gemini": (".gemini/skills", ".gemini/skills"),
     "copilot": (".github/skills", ".copilot/skills"),
 }
-TAKE = ["SKILL.md", "AGENTS.md", "README.md", "references", "scripts", "assets"]
+TAKE = ["SKILL.md", "AGENTS.md", "README.md", "LICENSE.md", "references", "scripts", "assets"]
 SKIP = shutil.ignore_patterns("node_modules", "__pycache__", "*.pyc", "plan.json", "package-lock.json")
 
 

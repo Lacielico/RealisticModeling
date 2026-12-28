@@ -1,6 +1,7 @@
 ---
 name: realistic-modeling
-description: Makes 3D scenes, videos, website backgrounds, product pictures and textures look real. Works out from plain words which realism techniques are needed (light, shadows, materials, water, plants, wind, camera, speed) and sets them for the viewer's device, so nobody has to know the technical names. Use this whenever someone wants something to look realistic, natural, cinematic, HD, premium, cozy or alive, says a scene looks fake, plastic, flat, blurry, harsh or laggy, or asks for a 3D scene, a looping or animated background, a rendered video, a realistic game or walkable world, a landscape, building, room, product shot, cloth, or a seamless or PBR texture, in Three.js, WebGL, Blender Unity, Unreal, Godot or any other engine, even if they never say "realistic".
+license: Free to use, not to claim or resell. See LICENSE.md
+description: Makes 3D scenes, videos, website backgrounds, product pictures and textures look real. Works out from plain words which realism techniques are needed (light, shadows, materials, water, plants, wind, camera, speed) and sets them for the viewer's device, so nobody has to know the technical names. Use this whenever someone wants something to look realistic, natural, cinematic, HD, premium, cozy or alive, says a scene looks fake, plastic, flat, blurry, harsh or laggy, or asks for a 3D scene, a looping or animated background, a rendered video, a realistic game or walkable world, a landscape, building, room, product shot, cloth, or a seamless or PBR texture, in Three.js, WebGL, Blender, Unity, Unreal, Godot or any other engine, even if they never say "realistic".
 ---
 
 # Realistic Modeling
