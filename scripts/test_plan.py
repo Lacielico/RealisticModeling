@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Checks that everyday sentences lead to the right plan. Run after editing words.json: python scripts/test_plan.py"""
+
+import sys
+
+sys.dont_write_bytecode = True
+from plan import BY, WORDS, plan
+
+# sentence -> values that must hold; "+x" means the technique must be used, "-x" that it must not
+CASES = {
+    "a cozy rainy cafe background for my bakery site, must run on phones": dict(
+        subject="interior", output="background", how="film-loop", light="cozy", weather="rain", t="+wetness +lantern"
+    ),
+    "make my 3d perfume bottle look expensive, not so fake, for a tiktok video": dict(
+        subject="product", output="video", how="film", light="studio", t="+clearcoat +contact +dof"
+    ),
+    "seamless old mossy stone wall texture for my game": dict(subject="texture", output="textures", age=0.75, t="+edgewear -dof"),
+    "website with a lake at sunset, trees and wind, customers open it on their phone": dict(
+        subject="water", output="web", device="low", how="film-with-live", light="golden", t="+waves +trees +wind"
+    ),
+    "video of a palace at night with lanterns, foggy": dict(
+        subject="building", output="video", light="night", weather="fog", t="+grammar +lantern +volumetric"
+    ),
+    "silk curtain background, not shiny": dict(subject="fabric", output="background", shine=0.15, t="+sheen -clearcoat"),
+    "latar belakang danau saat senja untuk website, jangan mengkilap": dict(
+        subject="water", output="background", light="golden", shine=0.15
+    ),
+    "phone product shot white background": dict(subject="product", output="image", light="studio"),
+    "gaming pc interactive forest, sun rays": dict(
+        subject="plants", output="web", device="high", how="live", t="+volumetric +trees"
+    ),
+    "concrete wall": dict(subject="texture", output="textures"),
+    "a poster of a snowy mountain": dict(subject="landscape", output="image", weather="snow", t="+erosion -wind"),
+    "video of a wet street at night with neon": dict(subject="building", output="video", light="night", t="+wetness"),
+    "website with 3d car": dict(subject="product", output="web", how="live", t="+clearcoat +contact"),
+    "my scene looks like plastic and flat": dict(t="+imperfection +sss +ao"),
+    "koi pond, but no fish please, just calm water": dict(subject="water", wind=0.18, t="-creatures"),
+    "picture of a quiet snowy mountain in the morning": dict(subject="landscape", output="image", weather="snow", light="golden"),
+    "show my coffee mug on a white background, people can turn it": dict(
+        subject="product", output="web", how="live", light="studio"
+    ),
+    "dark red velvet cloth background for a luxury brand": dict(subject="fabric", output="background", light="studio"),
+    "a clean modern living room without clutter": dict(subject="interior", t="-decals -edgewear"),
+}
+
+
+def main():
+    for group in ("feel", "subject"):
+        for e in WORDS[group]:
+            for t in e.get("add", []) + e.get("drop", []) + e.get("use", []):
+                assert t in BY, f"unknown technique {t}"
+    bad = 0
+    for text, want in CASES.items():
+        p = plan(text)
+        flat = {**p, **p["look"]}
+        wrong = [f"{k}: wanted {v}, got {flat[k]}" for k, v in want.items() if k != "t" and flat[k] != v]
+        wrong += [f"{t}" for t in want.get("t", "").split() if (t[1:] in p["techniques"]) != (t[0] == "+")]
+        print("ok  " if not wrong else "FAIL", text, "" if not wrong else wrong)
+        bad += bool(wrong)
+    print(f"{len(CASES) - bad} of {len(CASES)} sentences understood")
+    sys.exit(bool(bad))
+
+
+if __name__ == "__main__":
+    main()

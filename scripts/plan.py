@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""Turn an everyday request into a realism plan. No installs needed.
+
+python plan.py "a cozy rainy cafe background for my site, must run on phones"
+python plan.py "..." --json plan.json          also save it for the web starter
+python plan.py "..." --output video --device low   override a guess
+python plan.py --words | --write-docs          list the dictionary / rebuild the two generated guides
+"""
+
+import argparse, json, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORDS = json.loads((ROOT / "assets/words.json").read_text(encoding="utf8"))
+TECH = json.loads((ROOT / "assets/techniques.json").read_text(encoding="utf8"))["techniques"]
+BY = {t["id"]: t for t in TECH}
+
+ALWAYS = ["pbr", "imperfection", "fresnel", "gi", "ao", "tonemap", "color", "taa", "bluenoise", "finish"]
+SURFACE_ONLY = {
+    "pbr",
+    "imperfection",
+    "edgewear",
+    "hextile",
+    "detailnormal",
+    "wetness",
+    "reactiondiffusion",
+    "ao",
+    "color",
+    "fresnel",
+    "clearcoat",
+    "sheen",
+    "anisotropy",
+    "thinfilm",
+    "photoscan",
+    "triplanar",
+}
+MOVING = {"wind", "creatures", "particles", "motionblur", "waves"}
+# Frame budgets: how many cost points of techniques run live, and hard limits worth checking against.
+BUDGET = {
+    "low": {
+        "points": 12,
+        "limits": "1M triangles, 100 draw calls, 1 shadow map at 1024, pixel ratio at most 1.5, 30 fps minimum",
+    },
+    "high": {"points": 34, "limits": "5M triangles, 400 draw calls, shadows at 2048-4096, pixel ratio at most 2, 60 fps"},
+    "film": {"points": 999, "limits": "no live limit; keep one frame under about 2 s so test renders stay quick"},
+}
+NO = r"(?<![\w-])(?:not|no|without|never|don't|dont|avoid|less|jangan|tanpa|tidak)"
+LIGHT = {
+    "golden": "low warm sun, long soft shadows, hazy air",
+    "day": "high clear sun, blue sky fill",
+    "overcast": "soft grey-white sky, almost no shadow edge",
+    "dusk": "deep blue sky, warm lamps just on",
+    "night": "dark blue fill, small pools of lamp light",
+    "cozy": "dim room, warm lamps, soft falloff",
+    "studio": "large soft lights, plain backdrop, true colours",
+}
+
+
+def hits(text, entries):
+    """Whole-phrase matches as (start, end, entry). Longer phrases claim their words first, so 'not shiny' beats 'shiny'."""
+    found, taken = [], [False] * len(text)
+    phrases = sorted(((p.lower(), e) for e in entries for p in e["say"]), key=lambda x: -len(x[0]))
+    for phrase, entry in phrases:
+        for m in re.finditer(r"(?<![\w-])" + re.escape(phrase) + r"(?![\w-])", text):
+            if any(taken[m.start() : m.end()]):
+                continue
+            taken[m.start() : m.end()] = [True] * (m.end() - m.start())
+            before = text[: m.start()]
+            negated = bool(re.search(NO + r"(?:\s+(?:too|so|very|any|a|the|look|be|terlalu))*\s+$", before))
+            found.append((m.start(), phrase, entry, negated))
+    return sorted(found, key=lambda x: x[0])
+
+
+def mask(text, entries, keep=lambda phrase: False):
+    """Blank out phrases that were already understood, so 'white background' is not also read as 'background'."""
+    for start, phrase, _, _ in hits(text, entries):
+        if not keep(phrase):
+            text = text[:start] + "." * len(phrase) + text[start + len(phrase) :]
+    return text
+
+
+def cost(tech, tier):
+    """The low settings are lighter versions of the same thing, so medium techniques count as light there."""
+    c = BY[tech]["cost"]
+    return 0 if tier == "low" and BY[tech]["low"].startswith("skip") else 1 if tier == "low" and c == 2 else c
+
+
+def plan(text, subject=None, output=None, device=None):
+    low = re.sub(r"\s+", " ", text.lower().replace("\u2019", "'"))
+    low = re.sub(
+        r"\bdark(?= (?:red|blue|green|brown|gr[ae]y|pink|purple|orange|wood|colou?r|skin)\b)", "deep", low
+    )  # a colour, not the night
+    understood, guessed, add, drop, extra = [], [], [], set(), {}
+
+    # "on their phone" is where it is seen; "a phone on a table" is the thing being shown.
+    seen_on = re.sub(
+        r"\b(on|from|using|with|for)( (?:my|their|a|the|any|every|all|our|old))? (phones?|tablets?)\b", r"\1 mobile", low
+    )
+    thing = re.sub(r"\b(?:mobile|phones)\b", ".", seen_on)
+    place = re.sub(r"\bphone\b", ".", seen_on)
+    several = lambda phrase: " " not in phrase
+    subs = [h for h in hits(mask(thing, WORDS["device"], several), WORDS["subject"]) if not h[3]]
+    outs = [h for h in hits(mask(low, WORDS["feel"], several), WORDS["output"]) if not h[3]]
+    devs = [h for h in hits(place, WORDS["device"]) if not h[3]]
+
+    # Output first: words such as "texture" name both a subject and an output.
+    order = ["textures", "video", "background", "image", "web"]
+    if not output:
+        ids = [h[2]["id"] for h in outs]
+        output = next((o for o in order if o in ids), None)
+        # "a website with a stone texture" asks for the scene; "seamless" or "tileable" always asks for files
+        if output == "textures" and not re.search(r"\b(seamless|tileable|normal map|pbr maps|texture (?:set|pack))\b", low):
+            output = next((o for o in order[1:] if o in ids), output)
+        if not output and subs and all(h[2]["id"] == "texture" for h in subs):
+            output = "textures"
+        if not output:
+            output = "web"
+            guessed.append("output: assumed a live web page")
+    # The main subject is the first real thing named; a surface word only wins when nothing else is named.
+    names = [h[2]["id"] for h in subs]
+    if not subject:
+        real = [n for n in names if n != "texture"]
+        subject = "texture" if output == "textures" else (real or names or [None])[0]
+        if not subject:
+            if re.search(
+                r"\b(?:my|this|the|our) (?:\w+ )?(?:scene|site|website|page|model|render|project|game)\b|\b(?:it|this) (?:looks?|feels?)\b|\bmake it\b",
+                low,
+            ):
+                guessed.append(
+                    "this sounds like existing work: open it first, take full-size stills, and use its real subject and output instead of the guesses here"
+                )
+            subject = "fabric" if output == "background" else "landscape"
+            guessed.append(f"subject: nothing clear was named, assumed {subject}")
+    also = [n for n in dict.fromkeys(names) if n != subject and n != "texture"]
+
+    want_device = [h[2]["id"] for h in devs]
+    if not device:
+        device = "high" if "high" in want_device else "low"
+        if not want_device and output in ("web", "background"):
+            guessed.append("device: assumed phones and ordinary laptops must cope")
+
+    for _, phrase, e, negated in hits(mask(low, WORDS["device"], several), WORDS["feel"]):
+        if negated:
+            drop.update(set(e.get("add", [])) - set(ALWAYS))
+            understood.append((f"no {phrase}", "leave this out: " + e["means"]))
+            continue
+        understood.append((phrase, e["means"]))
+        add += e.get("add", [])
+        drop.update(e.get("drop", []))
+        for k, v in e.get("set", {}).items():
+            # cozy, night and studio are deliberate; a general mood word must not overwrite them
+            if k == "light" and extra.get("light") in ("cozy", "night", "studio") and v not in ("cozy", "night", "studio"):
+                continue
+            extra[k] = v
+    look = {
+        "light": {"product": "studio", "interior": "day", "texture": "studio", "fabric": "studio"}.get(subject, "golden"),
+        "weather": "clear",
+        "age": 0.35,
+        "wet": 0.0,
+        "wind": 0.35,
+        "shine": 0.45,
+        "contrast": 0.5,
+        **extra,
+    }
+    if "light" not in extra:
+        guessed.append(f"light: assumed {LIGHT[look['light']]}")
+
+    use = list(ALWAYS)
+    for s in [subject] + also:
+        use += next(e["use"] for e in WORDS["subject"] if e["id"] == s)
+    use = [t for t in dict.fromkeys(use + add) if t not in drop]
+    if output == "textures":
+        use = [t for t in use if t in SURFACE_ONLY]
+    if output == "image":
+        use = [t for t in use if t not in MOVING or t == "waves"]
+    if output == "video" and "motionblur" not in use:
+        use.append("motionblur")
+    if output == "background" and "dof" in use:
+        use.remove("dof")
+    if output != "textures" and "golden" not in use:
+        use.append("golden")  # the light-mood step, whichever mood was chosen
+
+    # Decide how it is made. A weak device cannot run a rich scene live, but it can always play a film of it.
+    weight = sum(BY[t]["cost"] for t in use)
+    rich = weight > 16
+    if output in ("video", "image"):
+        how, tier = "film", "film"
+    elif output == "textures":
+        how, tier = "files", "film"
+    elif output == "background":
+        how, tier = ("film-loop", "film") if rich or device == "low" else ("live", device)
+    elif device == "low" and rich and subject != "product":  # one object is light enough to turn live anywhere
+        how, tier = "film-with-live", "film"
+    else:
+        how, tier = "live", device
+
+    used, left, cut = [], BUDGET[tier]["points"], []
+    rank = {t: i for i, t in enumerate(ALWAYS + add + use)}
+    for t in sorted(use, key=lambda t: rank[t]):
+        c = cost(t, tier)
+        if c <= left and not (tier != "film" and BY[t][tier].startswith("skip")):
+            left -= c
+            used.append(t)
+        else:
+            cut.append(t)
+    used.sort(key=lambda t: use.index(t))
+    return {
+        "request": text,
+        "subject": subject,
+        "also": also,
+        "output": output,
+        "device": device,
+        "how": how,
+        "tier": tier,
+        "look": look,
+        "techniques": used,
+        "baked_or_skipped": cut,
+        "limits": BUDGET["low" if how in ("film-loop", "film-with-live") else tier]["limits"],
+        "understood": understood,
+        "guessed": guessed,
+        "seed": sum(map(ord, text)) % 9973,
+    }
+
+
+HOW = {
+    "film": "Render it frame by frame at full quality, then encode. Speed does not matter, so use the best settings.",
+    "film-loop": "Render a perfect loop once at full quality and play it as a video. Phones then show the same picture as a strong PC.",
+    "film-with-live": "Play a pre-rendered HD film on phones and ordinary laptops, and run live 3D only on strong graphics cards. This scene is too heavy to run live everywhere.",
+    "live": "Run it live in the browser within the limits below.",
+    "files": "Make image files: colour, normal, roughness, height, occlusion and metalness.",
+}
+
+
+def steps(p):
+    if p["output"] == "textures":
+        return [
+            "scripts/texture.py makes the set and a lit preview",
+            "scripts/texture.py --check tests the seams and value ranges",
+            "look at the preview and the 2x2 tiled view at full size",
+        ]
+    s = [
+        "copy assets/web and adapt it, or build in the user's own project",
+        "scripts/capture.mjs takes full-size stills and reads the frame rate and graphics chip",
+    ]
+    if p["how"] in ("film", "film-loop", "film-with-live"):
+        s += [
+            "scripts/film.mjs renders the frames" + (" with --loop for a hidden seam" if p["how"] != "film" else ""),
+            "scripts/check_image.py compares film colour with the scene"
+            + (" and checks the loop seam" if p["how"] != "film" else ""),
+        ]
+    return s + ["fix the biggest visible problem, then repeat from the stills"]
+
+
+def show(p):
+    subj = next(e["means"] for e in WORDS["subject"] if e["id"] == p["subject"])
+    out = next(e["means"] for e in WORDS["output"] if e["id"] == p["output"])
+    L = [
+        "# Plan",
+        "",
+        "## What I understood",
+        f"- Making: {subj}" + (f", with {', '.join(p['also'])}" if p["also"] else "") + f". Result: {out}.",
+    ]
+    L += [f'- "{a}" -> {b}' for a, b in p["understood"]]
+    L += [f"- Guess, {g}" for g in p["guessed"]]
+    k = p["look"]
+    L += [
+        "",
+        "## How it will be made",
+        HOW[p["how"]],
+        f"Light: {LIGHT[k['light']]}. Weather: {k['weather']}. Age {k['age']}, wet {k['wet']}, wind {k['wind']}, shine {k['shine']}, contrast {k['contrast']} (0 to 1).",
+        f"Limits on the viewer's device: {p['limits']}.",
+    ]
+    L += ["", "## Techniques and settings", "| What it does for the picture | Technique | Setting | Guide |", "|---|---|---|---|"]
+    L += [f"| {BY[t]['name']} | {BY[t]['tech']} | {BY[t][p['tier']]} | references/{BY[t]['read']}.md |" for t in p["techniques"]]
+    if p["baked_or_skipped"]:
+        L += [
+            "",
+            "Bake these or leave them out, they do not fit the frame budget: "
+            + ", ".join(BY[t]["name"].lower() for t in p["baked_or_skipped"])
+            + ".",
+        ]
+    L += ["", "## Steps"] + [f"{i}. {s}" for i, s in enumerate(steps(p), 1)]
+    return "\n".join(L)
+
+
+def docs():
+    L = [
+        "# Everyday words",
+        "",
+        "Generated from `assets/words.json` by `python scripts/plan.py --write-docs`. Edit the JSON, not this file.",
+        "",
+        "Use this when the script cannot run, or when a word is missing: pick the closest meaning. For other languages, translate first.",
+        "",
+        "## Look and feel",
+        "",
+        "| When someone says | Do this | Techniques |",
+        "|---|---|---|",
+    ]
+    for e in WORDS["feel"]:
+        L.append(
+            f"| {', '.join(e['say'][:7])} | {e['means']} | {', '.join([BY[t]['tech'] for t in e.get('add', [])] + ['drop ' + BY[t]['tech'] for t in e.get('drop', [])]) or '(light only)'} |"
+        )
+    for key, title in (
+        ("subject", "What is being made"),
+        ("output", "What they want to get"),
+        ("device", "Where it will be seen"),
+    ):
+        L += ["", f"## {title}", "", "| Words | Meaning |", "|---|---|"] + [
+            f"| {', '.join(e['say'][:12])} | {e['means']} |" for e in WORDS[key]
+        ]
+    (ROOT / "references/plain-words.md").write_text("\n".join(L) + "\n", encoding="utf8", newline="\n")
+    L = [
+        "# All techniques",
+        "",
+        "Generated from `assets/techniques.json` by `python scripts/plan.py --write-docs`. Edit the JSON, not this file.",
+        "",
+        "Cost per frame when live: 0 free or baked, 1 light, 2 medium, 3 heavy. These are rough ranks for budgeting, not measurements.",
+        "",
+    ]
+    for g, title in (
+        ("shapes", "Shapes"),
+        ("materials", "Materials"),
+        ("light", "Light"),
+        ("water", "Water"),
+        ("motion", "Movement"),
+        ("finish", "Camera and finish"),
+        ("web-and-video", "Speed"),
+    ):
+        L += [
+            f"## {title}",
+            "",
+            "| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        L += [
+            f"| **{t['tech']}** | {t['does']} | {t['when']} | {t['cost']} | {t['low']} | {t['high']} | {t['film']} | [link]({t['src']}) |"
+            for t in TECH
+            if t["read"] == g
+        ] + [""]
+    (ROOT / "references/techniques.md").write_text("\n".join(L), encoding="utf8", newline="\n")
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf8")
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("request", nargs="*")
+    a.add_argument("--json")
+    a.add_argument("--words", action="store_true")
+    a.add_argument("--write-docs", action="store_true")
+    a.add_argument("--subject", choices=[e["id"] for e in WORDS["subject"]])
+    a.add_argument("--output", choices=[e["id"] for e in WORDS["output"]])
+    a.add_argument("--device", choices=["low", "high"])
+    o = a.parse_args()
+    if o.write_docs:
+        docs()
+        print("wrote references/plain-words.md and references/techniques.md")
+        return
+    if o.words:
+        for e in WORDS["feel"]:
+            print(f"{', '.join(e['say'][:6]):70.70} -> {e['means']}")
+        return
+    if not o.request:
+        a.error("say what you want to make, in your own words")
+    p = plan(" ".join(o.request), o.subject, o.output, o.device)
+    print(show(p))
+    if o.json:
+        Path(o.json).write_text(json.dumps(p, indent=1, ensure_ascii=False), encoding="utf8")
+        print(f"\nSaved {o.json}")
+
+
+if __name__ == "__main__":
+    main()

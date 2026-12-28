@@ -1,0 +1,41 @@
+# Web and video
+
+## Which graphics chip is really used?
+Many laptops have two chips, and browsers often pick the weak one even when the page asks for the strong one. A page that is smooth for you can stutter for them. `capture.mjs` prints the chip name and `--gpu low` tests the weak one. Never call something fast before testing there.
+
+## Live 3D
+- Starting limits are in the plan. Measure, then adjust.
+- Usual order of savings: fewer pixels (pixel ratio), fewer lights, smaller shadow map, fewer full-screen effects, fewer draw calls, fewer triangles.
+- Shaders take time to start, above all on Windows, where loops are unrolled: noise written as many hash calls is slow there, noise from a small 3D texture starts quickly. Fewer different materials also help.
+- The starter lowers its resolution by itself when frames take too long.
+- Pause when the tab or the section is not visible. Free textures and geometry when leaving.
+- Show the first picture at once and fade the live scene in over it.
+
+## Video
+```
+node scripts/film.mjs assets/web out --seconds 8 --size 1920x1080 --ss 2 --loop --params "plan=plan.json"
+```
+- Drawn at twice the size and shrunk, so edges are calm. For 4K use `--size 3840x2160 --ss 1`.
+- Colour: convert with bt709, label it bt709, limited range. A missing label is the usual cause of a washed-out film. Test with `check_image.py compare`, using a still from the same moment and tier.
+- Sizes to offer: 1920 wide for computers, 1280 for phones, and a tall version drawn as tall. Cropping a wide film loses the subject.
+
+Playing a background:
+```html
+<video autoplay muted loop playsinline poster="film.webp">
+  <source src="film-av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'>
+  <source src="film.mp4" type="video/mp4">
+</video>
+```
+`muted` and `playsinline` are needed for autoplay on phones. Set width and height so the page does not jump. Match text colour to the darkest or calmest side, or add a soft gradient behind the text.
+
+For film that follows scrolling, put a key frame every few frames (`-g 6`), or use a sequence of pictures.
+
+## Film with live parts
+Render the film from the same camera, and draw the live part with the same light and tone mapping. Compare both in one screenshot: people notice a colour mismatch at once.
+
+## What the starter does and does not do
+It does: eroded land, grown trees, grammar buildings, instanced grass and rocks, 3D-pattern materials with wear and wetness, sky light, VSM shadows, GTAO, screen-space sunbeams, mirrored water with depth colour, caustics, puddles with rain rings, wind, fish, petals, snow and rain, cloth, bloom, AgX or Neutral tone mapping, grade and grain. On weak devices it leaves out the full-screen effects.
+
+It does not: true refraction (the bed shows through without bending), PCSS shadows, path tracing, marched volumetric light, FFT waves, parallax, hex tiling, decals, temporal anti-aliasing, motion blur or wave function collapse. The plan may still suggest them. Add the ones the picture needs, or make that part in Blender. Many never come up.
+
+Sources: [three.js manual](https://threejs.org/manual/), [forest impostors](https://discourse.threejs.org/t/a-forest-of-octahedral-impostors/85735).

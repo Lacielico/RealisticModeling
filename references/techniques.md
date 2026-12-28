@@ -1,0 +1,86 @@
+# All techniques
+
+Generated from `assets/techniques.json` by `python scripts/plan.py --write-docs`. Edit the JSON, not this file.
+
+Cost per frame when live: 0 free or baked, 1 light, 2 medium, 3 heavy. These are rough ranks for budgeting, not measurements.
+
+## Shapes
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Procedural modelling** | Builds shapes from numbers and seeds, so you can change them without remodelling. | Anything with many similar but not identical parts. | 0 | one seed, merged meshes | 5+ seeds per part | 5+ seeds, finer mesh | [link](https://peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf) |
+| **Hydraulic erosion** | Runs simulated raindrops over the ground so ridges, gullies and deposits form. | Hills, mountains, river banks. Skip for flat or indoor scenes. | 0 | bake 256 grid, 40k drops | bake 512 grid, 150k drops | bake 1024 grid, 400k drops | [link](https://github.com/SebLague/Hydraulic-Erosion) |
+| **Instanced foliage and parts** | Draws one mesh many times with different place, size and tint. | Grass, leaves, stones, columns: anything repeated over about 50 times. | 1 | 4k blades, 1 draw call per part | 40k blades | 150k blades | [link](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) |
+| **Space colonization, with blossom** | Branches grow toward open space, then twigs carry leaves or flowers. | Trees, vines, coral, roots, lightning. | 0 | 300 points, 1 tree shape | 700 points, 3 tree shapes | 1200 points, 5 tree shapes | [link](http://algorithmicbotany.org/papers/colonization.egwnp2007.html) |
+| **Shape grammar** | Splits a block into floors, bays, windows and trim, so proportions stay believable. | Houses, temples, towers, streets, shelves. | 0 | merge trim, instance columns | full trim | full trim and bevels | [link](https://peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf) |
+| **Wave function collapse** | Places tiles so neighbours always match, giving endless valid layouts. | Towns, paving, dungeons, patterned floors. Not for organic shapes. | 0 | bake 32x32 tiles | bake 64x64 tiles | any size | [link](https://github.com/mxgmn/WaveFunctionCollapse) |
+
+## Materials
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **PBR materials** | Base colour, roughness, metalness and normals in physically sensible ranges. | Always. | 1 | 512-1024 px maps | 2048 px maps | 4096 px maps | [link](https://google.github.io/filament/Filament.html) |
+| **Surface imperfection** | Varies roughness and colour at three sizes: hand, finger and grain. | Always. Perfect surfaces are the main reason 3D looks fake. | 1 | roughness varies by 0.10 | 0.15 plus dust and smudges | 0.15-0.25 plus dust and smudges | [link](https://media.disneyanimation.com/uploads/production/publication_asset/48/asset/s2012_pbs_disney_brdf_notes_v3.pdf) |
+| **Curvature and edge wear** | Lightens raised edges and darkens creases, as handling and dust do. | Old, used, outdoor or handmade things. Skip for brand new products. | 0 | bake into colour and roughness | bake, amount 0.3-0.6 | bake, amount 0.3-0.6 | [link](https://media.disneyanimation.com/uploads/production/publication_asset/48/asset/s2012_pbs_disney_brdf_notes_v3.pdf) |
+| **Stochastic / hex tiling** | Breaks a repeating texture into shuffled, blended patches. | Large ground, walls or water seen from far away. | 2 | skip; vary colour with big soft noise | 3 samples per map | 3 samples per map | [link](https://jcgt.org/published/0011/03/05/) |
+| **Triplanar mapping** | Projects a texture from three sides, so cliffs and rocks need no unwrapping. | Terrain, rocks, sculpted shapes without UVs. | 2 | skip on flat ground, use top projection | 3 projections, sharpness 4-8 | 3 projections, sharpness 4-8 | [link](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-1-generating-complex-procedural-terrains-using-gpu) |
+| **Detail normal blending (RNM)** | Adds a second fine normal map without flattening the first. | The camera gets within about 1 m of a surface. | 1 | skip | detail repeats 8-12 times faster | detail repeats 8-12 times faster | [link](https://blog.selfshadow.com/publications/blending-in-detail/) |
+| **Parallax occlusion mapping** | Makes bricks and stones look raised without extra geometry. Outlines stay flat. | Close brick, cobble or bark seen at an angle. | 3 | skip, keep the normal map | 16-32 steps, depth 0.02-0.05 | use real displaced geometry | [link](https://learnopengl.com/Advanced-Lighting/Parallax-Mapping) |
+| **Clearcoat** | Adds a thin glossy layer over a rougher one. | Car paint, lacquered wood, phones, wet leaves, ceramics. | 2 | only on the main object | strength 1, roughness 0.03-0.1 | strength 1, roughness 0.03-0.1 | [link](https://threejs.org/docs/pages/MeshPhysicalMaterial.html) |
+| **Sheen** | Adds the pale rim that velvet, satin and wool show at grazing angles. | Fabric, petals, peach skin, dust. | 2 | only on the main cloth | sheen 0.5-1, roughness 0.3-0.6 | sheen 0.5-1, roughness 0.3-0.6 | [link](https://google.github.io/filament/Filament.html) |
+| **Anisotropic highlights** | Stretches highlights along brush lines or threads. | Brushed metal, satin, hair, vinyl records. | 2 | fake with a stretched normal map | strength 0.4-0.8 | strength 0.4-0.8 | [link](https://google.github.io/filament/Filament.html) |
+| **Thin-film iridescence** | Shifts colour with angle, as a very thin layer does. | Bubbles, pearl, oil, beetle shells, coated lenses. A little goes far. | 2 | skip or use a small gradient | strength 0.2-0.5, 100-400 nm | strength 0.2-0.5, 100-400 nm | [link](https://belcour.github.io/blog/research/publication/2017/05/01/brdf-thin-film.html) |
+| **Wetness and puddles** | Darkens porous colour, lowers roughness, and fills low spots with flat water. | Rain, shores, morning dew, washed streets. | 1 | wet look only | wet look, puddles, ripples | wet look, puddles, ripples, drips | [link](https://seblagarde.wordpress.com/2013/04/14/water-drop-3b-physically-based-wet-surfaces/) |
+| **Decals** | Lays one-off marks over a repeating surface. | Walls and roads that look too uniform. | 1 | 5-10, bake if static | 20-60 | as many as needed | [link](https://threejs.org/docs/pages/DecalGeometry.html) |
+| **Reaction-diffusion** | Grows spots, stripes, coral and lichen from two simulated chemicals. | Animal skin, lichen, coral, aged glaze. | 0 | bake to a texture | bake to a texture | bake, or animate the growth | [link](https://karlsims.com/rd.html) |
+| **Photogrammetry clean-up** | Removes baked sunlight, rebuilds a light mesh and bakes detail back in. | The user has scans or photos of the real thing. | 0 | 5-20k triangles | 50-200k triangles | full detail | [link](https://sketchfab.com/blogs/community/unity-photogrammetry-de-lighting-workflow) |
+
+## Light
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Subsurface scattering and translucency** | Lets light bleed through leaves, petals, wax, paper lanterns and skin. | Anything thin or waxy with light behind it. | 1 | wrap light plus back light | back light with thickness map | back light with thickness map | [link](https://gdcvault.com/play/1014538/Approximating-Translucency-for-a-Fast) |
+| **Golden hour and other light moods** | Sets sun height, colour and sky together, so shadows and air agree. | Always choose one mood, even for products. | 0 | baked sky light | baked sky light | baked sky light | [link](https://diglib.eg.org/handle/10.1111/cgf14050) |
+| **Global illumination** | Fills shadows with colour from nearby surfaces. | Always in some form. Most important indoors. | 1 | baked, or sky plus ground bounce | baked light, or probes | path traced or baked | [link](https://google.github.io/filament/Filament.html) |
+| **Ambient occlusion** | Darkens creases and places where things touch. | Always. Bake it for weak devices. | 2 | baked in vertices or texture | GTAO, radius 0.3-0.6 m | GTAO, more samples | [link](https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf) |
+| **Soft shadows (PCSS)** | Keeps shadows sharp at the contact and soft far away. | Sunlit scenes and products. | 2 | 1024 map, plain soft filter | 2048-4096 map, 16-32 samples | 4096 map, 32+ samples | [link](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf) |
+| **Contact shadows** | Adds the thin dark line where an object touches a surface. | Products, furniture, grass, or anything that seems to float. | 1 | one baked blurred blob | short screen-space ray, 8-16 steps | screen-space ray, 32 steps | [link](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/) |
+| **Fresnel reflection** | Raises reflection at grazing angles. | Always. Already part of PBR; write it yourself in custom water or glass. | 0 | built in | built in | built in | [link](https://google.github.io/filament/Filament.html) |
+| **Volumetric light** | Makes beams visible in mist, dust or smoke. | Low sun, windows, forests, stage light. Keep it faint. | 2 | soft sprite or baked beams | 24-48 steps at half size | 64+ steps | [link](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process) |
+| **Aerial perspective** | Shifts distance toward the sky colour, warmer near the sun. | Every outdoor scene deeper than about 50 m. | 0 | height fog in the material | height fog plus sun tint | height fog plus sun tint | [link](https://iquilezles.org/articles/fog/) |
+| **Lantern light** | Glowing paper or glass plus a real light, a falloff pool and a faint halo. | Evening, night, restaurants, festivals. | 2 | 2 real lights, the rest only glow | 6-12 real lights | all real lights | [link](https://google.github.io/filament/Filament.html) |
+
+## Water
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Refractive water** | Bends and tints what lies below, by real depth, and mirrors at low angles. | Ponds, rivers, pools, glasses. | 3 | depth tint and sky reflection only | refraction plus planar reflection at half size | both at full size | [link](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation) |
+| **Gerstner and FFT waves** | Rounds troughs and sharpens crests. A sum of waves for lakes, FFT for open sea. | Any moving water larger than a pond. | 1 | 3-4 waves | 6-8 waves, or 256 FFT for sea | 8 waves, or 512 FFT for sea | [link](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models) |
+| **Caustics** | Projects moving bright lines on the bottom, fading with depth. | Clear shallow water in sun. | 1 | one animated pattern | two layers, slight colour split | two layers, slight colour split | [link](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-2-rendering-water-caustics) |
+
+## Movement
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Wind and plant animation** | Trunk sways slowly, branches follow late, leaves flutter fast. | Any plant, cloth or flag. Still plants look like plastic. | 1 | 2 layers of sway | 3 layers plus travelling gusts | 3 layers plus travelling gusts | [link](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) |
+| **Fish animation** | A wave travels down the body, stronger at the tail; paths curve and pause. | Ponds, tanks, skies with birds. | 1 | 6-10 | 20-40 | any number | [link](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) |
+| **Drifting particles** | Small things drift and tumble at different depths. | To show air and depth. Keep it sparse. | 1 | 60-150 | 400-1500 | any number | [link](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis) |
+
+## Camera and finish
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Blue-noise sampling** | Spreads sampling error evenly, so few samples look smooth. | With soft shadows, AO, fog steps and smooth gradients. | 0 | 1 px dither at the end | noise offsets each sample | noise offsets each sample | [link](https://developer.nvidia.com/blog/rendering-in-real-time-with-spatiotemporal-blue-noise-textures-part-1/) |
+| **Geometric specular anti-aliasing** | Raises roughness where normals change faster than pixels. | Shiny bumpy surfaces that flicker when moving. | 0 | on | on | on, plus supersampling | [link](https://www.jcgt.org/published/0010/02/02/) |
+| **Temporal or multisample anti-aliasing** | Averages edges over samples or frames. | Always one kind. Thin grass and wires need it most. | 2 | 2x MSAA | 4x MSAA, or TAA if nothing ghosts | render at 2x size and scale down | [link](https://research.activision.com/publications/2020-03/dynamic-temporal-antialiasing-and-upsampling-in-call-of-duty) |
+| **Tone mapping** | Fits real brightness into a screen. | Always. AgX for scenes, Khronos Neutral when product colour must match. | 0 | on | on | on | [link](https://modelviewer.dev/examples/tone-mapping) |
+| **Colour management** | Works in linear light, outputs sRGB, tags video correctly. | Always. | 0 | on | on | tag bt709, compare with the scene | [link](https://threejs.org/manual/#en/color-management) |
+| **Depth of field** | Blurs in front of and behind the subject. | Products, flowers, portraits of things. Not behind text the user must read. | 3 | skip, or blur a baked background | small, 16-32 taps | accumulate lens samples | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
+| **Motion blur** | Smears fast movement as a shutter does. | Film with fast camera moves. Rarely live. | 2 | skip | skip or very low | average 8-16 sub-frames, half-frame shutter | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
+| **Cinematic finish** | Gentle bloom, grade, vignette and grain, in that order. | Always, and always subtle. | 1 | grade and vignette only | bloom 0.1-0.25, grain 0.02 | bloom 0.1-0.25, grain 0.02 | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
+
+## Speed
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Level of detail and impostors** | Swaps far objects for simpler meshes or pictures of themselves. | Forests, crowds, cities, big scenes. | 0 | 2 levels, cut beyond 60 m | 3 levels, pictures beyond 100 m | usually off | [link](https://discourse.threejs.org/t/a-forest-of-octahedral-impostors/85735) |

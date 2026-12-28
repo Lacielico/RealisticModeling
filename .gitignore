@@ -1,0 +1,7 @@
+node_modules/
+__pycache__/
+*.skill
+out/
+texture-out/
+assets/web/plan.json
+package-lock.json

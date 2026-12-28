@@ -1,0 +1,12 @@
+# For AI coding tools
+
+This repository is one skill, written in plain Markdown with ordinary Python and Node scripts. It does not depend on any one AI tool.
+
+- When the task is to make a scene, video, background, product picture or texture look real, read `SKILL.md` and follow it. File paths in it start from this folder.
+- Start with `python scripts/plan.py "<the person's own words>"`. It picks the techniques, so do not ask the person to name them.
+- Open files in `references/` only when the plan names them.
+
+When changing this repository itself:
+
+- Techniques live in `assets/techniques.json`, everyday words in `assets/words.json`. After editing either, run `python scripts/plan.py --write-docs` and `python scripts/test_plan.py`.
+- After editing `assets/web/`, make a still with `scripts/capture.mjs` and look at it.

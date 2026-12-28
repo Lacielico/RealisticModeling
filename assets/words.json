@@ -1,0 +1,62 @@
+{
+"_about": "Everyday words -> what to do. 'say' = phrases a person might type (whole words, longest match wins). 'set' = plan values, 'add'/'drop' = technique ids from techniques.json. Add phrases freely, in any language, then run: python scripts/plan.py --write-docs",
+"subject": [
+ {"id":"landscape","means":"outdoor scenery","say":["landscape","mountain","mountains","hill","hills","valley","nature","scenery","island","desert","canyon","meadow","field","countryside","terrain","gunung","pemandangan","alam","bukit"],"use":["erosion","instancing","trees","triplanar","hextile","aerial","golden","wind","volumetric","particles","lod"]},
+ {"id":"water","means":"water is the main thing","say":["water","lake","river","ocean","sea","beach","pond","pool","waterfall","underwater","aquarium","waves","shore","air terjun","danau","sungai","laut","pantai","kolam"],"use":["water","waves","caustics","wetness","aerial","golden","particles"]},
+ {"id":"plants","means":"trees, flowers or a garden","say":["forest","tree","trees","flower","flowers","garden","jungle","plant","plants","blossom","sakura","rose","roses","leaves","grass","bunga","pohon","hutan","taman","rumput"],"use":["trees","instancing","sss","wind","sheen","golden","particles","dof","contact"]},
+ {"id":"building","means":"a building or street seen from outside","say":["building","house","temple","castle","city","street","tower","village","town","architecture","facade","palace","pagoda","bridge","ruins","ruin","rumah","gedung","istana","kota","candi"],"use":["grammar","instancing","edgewear","decals","hextile","golden","aerial","lantern","lod"]},
+ {"id":"interior","means":"a room","say":["room","interior","kitchen","cafe","restaurant","bedroom","living room","office","hotel","lobby","bathroom","library","ruangan","dapur","kamar","kantor","restoran"],"use":["contact","edgewear","detailnormal","lantern","volumetric","particles","dof"]},
+ {"id":"product","means":"one object, shown well","say":["product","bottle","perfume","watch","phone","shoe","shoes","sneaker","sneakers","jewelry","jewellery","ring","car","furniture","chair","lamp","cup","mug","packaging","box","gadget","headphones","can","cosmetics","skincare","serum","produk","botol","jam tangan","sepatu","cincin","mobil"],"use":["clearcoat","contact","dof","specaa","detailnormal"]},
+ {"id":"fabric","means":"cloth or something soft","say":["fabric","cloth","silk","satin","velvet","curtain","curtains","linen","wool","denim","dress","flag","blanket","kain","sutra","beludru","gorden"],"use":["sheen","anisotropy","wind","detailnormal","sss","contact"]},
+ {"id":"texture","means":"a surface to put on other things","say":["texture","textures","material","seamless","tileable","tile","tiles","pattern","normal map","pbr maps","surface","wall","floor","brick","bricks","stone wall","cobblestone","concrete","marble","rust","leather","wood","wood grain","planks","metal","plaster","asphalt","gravel","sand","moss","tekstur","dinding","lantai","batu","kayu","marmer"],"use":["edgewear","hextile","detailnormal"]}
+],
+"output": [
+ {"id":"video","means":"a video file","say":["video","film","movie","clip","reel","reels","tiktok","mp4","animation","trailer","commercial","ad","youtube","intro video","short"]},
+ {"id":"background","means":"a quiet looping picture behind text","say":["background","backdrop","wallpaper","hero section","behind the text","behind my text","header","banner","screensaver","latar","latar belakang"]},
+ {"id":"image","means":"one still picture","say":["image","picture","photo","render","still","poster","shot","screenshot","thumbnail","cover","gambar","foto"]},
+ {"id":"textures","means":"a set of image files for a surface","say":["seamless","tileable","texture","textures","normal map","pbr maps","texture set","texture pack","tekstur"]},
+ {"id":"web","means":"a live 3D page people can move in","say":["website","web","webpage","page","site","landing page","interactive","browser","three.js","threejs","webgl","react","online","game","situs","halaman"]}
+],
+"device": [
+ {"id":"low","means":"phones and ordinary laptops","say":["phone","phones","mobile","old laptop","cheap laptop","slow","slow computer","laggy","lag","everyone","guests","customers","visitors","tablet","ipad","hp","lemot","patah patah"]},
+ {"id":"high","means":"a computer with a strong graphics card","say":["gaming pc","my pc only","rtx","strong computer","kiosk","desktop only","workstation","unreal","unity"]}
+],
+"feel": [
+ {"means":"looks fake: fix light, flaws and colour before adding detail","say":["not so fake","less fake","looks fake","look fake","fake","looks like a game","looks cgi","looks cg","more real","more realistic","realistic","real","lifelike","like real life","photorealistic","like a photo","nyata","realistis","asli"],"add":["imperfection","gi","ao","contact","edgewear","tonemap"]},
+ {"means":"plastic look: vary roughness, add light passing through","say":["plastic","looks plastic","like plastic","toy like","less plastic","plastik"],"add":["imperfection","sss","detailnormal"],"set":{"shine":0.35}},
+ {"means":"sharp and high resolution","say":["hd","4k","8k","high resolution","low resolution","low res","sharp","sharper","crisp","blurry","pixelated","clearer","jernih","tajam","buram"],"add":["taa","detailnormal","specaa"],"set":{"sharp":true}},
+ {"means":"runs smoothly","say":["smooth","not laggy","no lag","fast","light weight","lightweight","must run well","lancar","ringan"],"add":["lod"],"set":{"smooth":true}},
+ {"means":"wet surfaces","say":["wet","look wet","rainy","rain","after rain","puddle","puddles","damp","dew","basah","hujan"],"add":["wetness","particles"],"set":{"weather":"rain","wet":0.8}},
+ {"means":"old and used","say":["old","worn","aged","vintage","weathered","antique","used","dirty","rusty","abandoned","ancient","rustic","tua","usang","kuno","kotor"],"add":["edgewear","decals"],"set":{"age":0.75}},
+ {"means":"new and clean, but not perfect","say":["new","clean","brand new","modern","minimal","minimalist","spotless","baru","bersih"],"drop":["edgewear","decals"],"set":{"age":0.12}},
+ {"means":"warm low evening sun","say":["sunset","golden hour","golden","warm light","late afternoon","warm","sunrise","dawn","morning","early","pagi","senja","sore","matahari terbenam","hangat"],"add":["golden","aerial","volumetric"],"set":{"light":"golden"}},
+ {"means":"small warm lights in a dim place","say":["cozy","cosy","homey","candle","candles","candlelit","fireplace","intimate","nyaman"],"add":["lantern","volumetric","sss"],"set":{"light":"cozy"}},
+ {"means":"night with pools of light","say":["night","midnight","dark","moonlight","at night","malam","gelap"],"add":["lantern"],"set":{"light":"night"}},
+ {"means":"blue hour, just after sunset","say":["evening","dusk","blue hour","twilight","petang"],"add":["lantern","aerial"],"set":{"light":"dusk"}},
+ {"means":"glowing signs on wet ground","say":["neon","cyberpunk"],"add":["lantern","wetness","volumetric"],"set":{"light":"night","wet":0.7}},
+ {"means":"soft shadowless light","say":["cloudy","overcast","soft light","soft shadows","gentle light","mendung"],"add":["softshadow"],"set":{"light":"overcast"}},
+ {"means":"clear midday sun","say":["sunny","bright","daylight","noon","summer","fresh","cerah","siang"],"set":{"light":"day"}},
+ {"means":"clean studio light","say":["studio","studio light","white background","catalog","catalogue","e-commerce","ecommerce","shop","store","toko"],"add":["contact","softshadow"],"set":{"light":"studio","exactColour":true}},
+ {"means":"air you can see","say":["fog","foggy","mist","misty","haze","hazy","smoky","smoke","dusty","god rays","light rays","sun rays","sunbeams","kabut","berkabut"],"add":["volumetric","aerial","particles"],"set":{"weather":"fog"}},
+ {"means":"snow","say":["snow","snowy","winter","ice","icy","frozen","salju","dingin"],"add":["particles","sss"],"set":{"weather":"snow"}},
+ {"means":"slow, quiet movement","say":["calm","peaceful","quiet","gentle","still","relaxing","tenang","lembut","damai"],"set":{"wind":0.18}},
+ {"means":"wind","say":["windy","breeze","wind","alive","feels dead","too still","moving","berangin","angin","hidup"],"add":["wind","particles"],"set":{"wind":0.7}},
+ {"means":"rich but restrained: satin metal, deep contrast, slow camera","say":["luxury","luxurious","expensive","premium","elegant","classy","fancy","mewah","elegan"],"add":["clearcoat","sheen","anisotropy","dof","softshadow"],"set":{"shine":0.6,"contrast":0.68}},
+ {"means":"less glare: raise roughness, satin not mirror","say":["not shiny","less shiny","too shiny","matte","matt","not glossy","satin finish","jangan mengkilap","doff"],"drop":["clearcoat"],"set":{"shine":0.15}},
+ {"means":"glossy","say":["shiny","glossy","polished","reflective","mirror","chrome","mengkilap","kinclong"],"add":["clearcoat","specaa"],"set":{"shine":0.9}},
+ {"means":"soft surfaces: finer grain, lower contrast, gentle light","say":["soft","softer","smooth texture","harsh","too harsh","rough looking","halus","kasar"],"add":["sheen","softshadow"],"set":{"contrast":0.35}},
+ {"means":"dreamy: glow, haze, slow drift","say":["dreamy","magical","fairytale","fairy tale","romantic","ethereal","fantasy","romantis","ajaib"],"add":["volumetric","particles","sss","dof"],"set":{"light":"golden"}},
+ {"means":"like cinema","say":["cinematic","movie","like a movie","film look","epic","dramatic","moody","sinematik","dramatis"],"add":["finish","volumetric","dof","motionblur","aerial"],"set":{"contrast":0.65}},
+ {"means":"glass or see-through","say":["glass","transparent","see through","crystal","clear bottle","kaca","kristal"],"add":["water","fresnel","thinfilm"],"set":{"shine":0.95}},
+ {"means":"metal","say":["metal","steel","gold","silver","brass","copper","iron","aluminium","aluminum","emas","perak","logam","besi"],"add":["anisotropy","specaa","edgewear"]},
+ {"means":"stone or concrete: rough, with sharp relief","say":["rock","rocks","rocky","stone","mossy","moss","batu","lumut"],"add":["triplanar","edgewear"]},
+ {"means":"lamps and lanterns","say":["lantern","lanterns","lamp light","fairy lights","string lights","lampion","lentera"],"add":["lantern","sss"]},
+ {"means":"fish and animals","say":["fish","koi","birds","butterflies","ikan","burung","kupu kupu"],"add":["creatures"]},
+ {"means":"petals or confetti in the air","say":["petals","falling petals","confetti","floating dust","kelopak"],"add":["particles"]},
+ {"means":"focus on one thing, blur the rest","say":["blurred background","focus on","bokeh","portrait look","macro","close up","close-up"],"add":["dof","detailnormal"]},
+ {"means":"looks flat: add shadow, air and stronger light direction","say":["flat","looks flat","boring","dull","no depth","datar"],"add":["ao","softshadow","contact","aerial","volumetric"],"set":{"contrast":0.6}},
+ {"means":"things seem to float","say":["floating","floats","not touching the ground","hovering","melayang"],"add":["contact","ao"]},
+ {"means":"repeats too obviously","say":["repeating","repetitive","same pattern","looks tiled","visible tiles","berulang"],"add":["hextile","decals"]},
+ {"means":"soap-bubble or pearl colours","say":["pearl","iridescent","holographic","bubble","bubbles","rainbow shine","mutiara","gelembung"],"add":["thinfilm"]}
+]
+}

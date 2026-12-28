@@ -1,0 +1,143 @@
+// PBR materials with flaws, wear, wetness, wind and light passing through. Patterns are computed in 3D, so nothing stretches and nothing repeats.
+import * as THREE from 'three';
+import { U } from './core.js';
+
+// Each pattern returns colour multiplier (rgb) and height (a). p: metres, px: pixel size in metres.
+const PATTERNS = /* glsl */ `
+vec4 pattern(vec3 p, float px, vec3 n){
+#if PAT == 1 // stone
+  float a = fbm(p * 1.1, px * 1.1), b = fbm(p * 5. + a * 2., px * 5.), c = fbm(p * 26., px * 26.); float crack = smoothstep(.035, .0, abs(fbm(p * 1.7 + 9., px * 1.7) - .5)) * smoothstep(.45, .6, a); return vec4(mix(vec3(.72,.69,.66), vec3(1.14,1.10,1.02), smoothstep(.3, .7, a)) * (.72 + b * .55) * (1. - crack * .45), b * .016 + c * .006 - crack * .012);
+#elif PAT == 2 // plaster, concrete, paper
+  float a = fbm(p * .7, px * .7), c = fbm(p * 9., px * 9.), d = fbm(p * 60., px * 60.); return vec4(vec3(.86 + a * .2 + c * .08), c * .004 + d * .0012);
+#elif PAT == 3 // wood, grain along the longest object axis set by uScaleP
+  float r = fbm(p * vec3(1., 7., 7.) * .8, px * 6.), g = fbm(p * vec3(5., 90., 90.), px * 90.); float ring = .5 + .5 * sin((p.y * 9. + p.z * 5. + r * 5.) * 6.28); return vec4(mix(vec3(.66,.60,.56), vec3(1.12), ring * .55 + r * .45) * (.80 + g * .38), g * .0012 + ring * .0006);
+#elif PAT == 4 // brushed or worn metal
+  float a = fbm(p * 4., px * 4.), g = fbm(p * vec3(6., 260., 260.), px * 260.); return vec4(vec3(.92 + a * .14), g * .00012);
+#elif PAT == 5 // cloth, woven
+  float a = fbm(p * 3., px * 3.); float k = smoothstep(.0075, .0022, px); vec2 t = p.xy * 420.; float w = (sin(t.x) * sin(t.y)) * k, slub = fbm(vec3(p.x * 160., p.y * 3., 2.), px * 40.) - .5 + (fbm(vec3(p.x * 3., p.y * 160., 7.), px * 40.) - .5) * .7; return vec4(vec3(.93 + a * .12 + w * .07 + slub * .16), w * .00035 + slub * .0009);
+#elif PAT == 6 // ground: soil, grass colour, rock on slopes, sand by the shore
+  float a = fbm(p * .16, px * .16), b = fbm(p * .9, px * .9), c = fbm(p * 7., px * 7.); float rock = smoothstep(.80, .62, n.y + (b - .5) * .22), shore = smoothstep(.95, .15, p.y + (a - .5) * .9);
+  vec3 g = mix(vec3(.040,.072,.016), vec3(.125,.150,.036), a * .7 + b * .4), k = mix(vec3(.12,.105,.09), vec3(.30,.275,.245), b * .6 + c * .5), s = vec3(.27,.215,.15) * (.6 + b * .5 + c * .2); g = mix(g, vec3(.11,.08,.05), smoothstep(.62, .75, b)); return vec4(mix(mix(g, s, shore), k, rock), c * .05 + b * .10 * rock);
+#elif PAT == 7 // paving: joints between slabs
+  vec2 q = p.xz / vec2(1.15, .72); q.x += mod(floor(q.y), 2.) * .5; vec2 i = floor(q), f = fract(q); float e = min(min(f.x, 1. - f.x) * 1.15, min(f.y, 1. - f.y) * .72), j = smoothstep(.006, .022, e), id = h31(vec3(i, 4.)), a = fbm(p * 1.4, px * 1.4), c = fbm(p * 22., px * 22.); return vec4(vec3((.68 + id * .34) * (.8 + a * .32 + c * .12)) * mix(vec3(.35,.32,.28), vec3(1), j), j * .014 + a * .012 + c * .003 + id * .003);
+#else
+  return vec4(vec3(1.), 0.);
+#endif
+}`;
+const PAT = { none: 0, stone: 1, plaster: 2, wood: 3, metal: 4, cloth: 5, ground: 6, paving: 7 };
+
+const WIND = /* glsl */ `
+uniform float uTime, uWind; uniform vec3 uScaleP; varying vec3 vP; varying vec3 vWN;
+float gust(vec3 w){ return .55 + .45 * sin(dot(w.xz, vec2(.09, .06)) - uTime * .9) + .25 * sin(dot(w.xz, vec2(-.05, .16)) - uTime * 1.7); }
+float fold(float a){ float s = .5 + .5 * sin(a); return s * s * (1.6 - .2 * s) * 1.43 - 1.; } // round on top, tight in the valley, as heavy cloth hangs
+vec3 cloth(vec2 u, float t){ float a = u.x * 5.2 + sin(u.y * 1.3 + t * .35) * .55 + sin(u.x * 1.7 - t * .22) * .8; return vec3(sin(u.y * 2. + t * .5) * .03, 0., (fold(a) * .5 + fold(a * 1.9 + u.y * .55 + t * .4) * .20 + fold(a * 3.7 - u.y * .9) * .04) * (.50 + .10 * sin(u.y * 1.1 + t * .3))); }`;
+
+/**
+ * real({color, roughness, metalness, ...}, {pattern, scale, bump, wear, wind, glow, wet, axis})
+ * wind: 'grass' | 'leaf' | 'cloth'. glow: how much light passes through, 0-1. wet: false keeps it dry in the rain (indoors, lamps).
+ */
+export function real(
+  params,
+  {
+    pattern = 'plaster',
+    scale = 1,
+    bump = 1,
+    wear = true,
+    wind = null,
+    glow = 0,
+    wet = true,
+    axis = null,
+    vary = 0.13,
+    caustics = null,
+    liquid = false,
+  } = {},
+) {
+  const phys = ['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].some((k) => params[k]);
+  const m = new THREE[phys ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](params);
+  const s = new THREE.Vector3(1, 1, 1).multiplyScalar(scale);
+  m.onBeforeCompile = (sh) => {
+    Object.assign(
+      sh.uniforms,
+      { uTime: U.uTime, uWind: U.uWind, uWet: U.uWet, uAge: U.uAge, uNoise: U.uNoise },
+      { uScaleP: { value: s }, uCaus: { value: caustics ?? -1e3 } },
+    );
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${WIND}`)
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>\n${wind === 'cloth' ? 'vec3 cA = cloth(position.xy + vec2(.01, 0.), uTime), cB = cloth(position.xy + vec2(0., .01), uTime), cO = cloth(position.xy, uTime); objectNormal = normalize(cross(vec3(.01, 0., 0.) + cA - cO, vec3(0., .01, 0.) + cB - cO));\n#ifdef USE_TANGENT\nobjectTangent = normalize(vec3(.01, 0., 0.) + cA - cO);\n#endif' : ''}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        mat4 rmI = mat4(1.);
+        #ifdef USE_INSTANCING
+          rmI = instanceMatrix;
+        #endif
+        vec3 w0 = (modelMatrix * rmI * vec4(position, 1.)).xyz, root = (modelMatrix * rmI * vec4(0., 0., 0., 1.)).xyz;
+        ${wind === 'grass' ? 'float bend = position.y * position.y, g0 = gust(root) * uWind; vec3 mv = vec3(.9, 0., .45) * g0 * bend * .75 + vec3(sin(uTime * 5. + root.x * 9.), 0., cos(uTime * 4.3 + root.z * 8.)) * bend * .10 * uWind; mv.y = -length(mv.xz) * .35 * position.y; mv *= length(rmI[1].xyz); transformed += inverse(mat3(rmI)) * mv;' : ''}
+        ${wind === 'leaf' ? 'float g0 = gust(root) * uWind, hh = max(position.y, 0.); vec3 mv = vec3(.8, 0., .4) * (sin(uTime * .8 + root.x) * .3 + .5) * g0 * hh * hh * .0045 + vec3(sin(uTime * 2.1 + position.x * 1.4 + root.z), sin(uTime * 2.7 + position.z * 1.9), cos(uTime * 1.9 + position.y * 1.7)) * .028 * uWind * smoothstep(1., 4., hh) + (sin(uTime * 7. + dot(position, vec3(13., 17., 11.))) * .012 * uWind) * normal; transformed += mv;' : ''}
+        ${wind === 'cloth' ? 'transformed += cloth(position.xy, uTime);' : ''}
+        vP = ${axis ? 'position' : 'w0'} * uScaleP; ${axis === 'y' ? 'vP = vP.yxz;' : axis === 'z' ? 'vP = vP.zyx;' : ''} vWN = normalize(mat3(modelMatrix) * mat3(rmI) * objectNormal);`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>\n#define PAT ${PAT[pattern]}\nuniform float uWet, uAge, uTime, uCaus; varying vec3 vP; varying vec3 vWN; vec4 pat; float puddle;`,
+      )
+      // leaves and grass keep their soft outward normal on both sides; flipping it would speckle the crown with black
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>\n${wind === 'leaf' || wind === 'grass' ? '#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif' : ''}`,
+      )
+      .replace(
+        'void main() {',
+        `${PATTERNS}\nvec3 bumped(vec3 pos, vec3 n, float h, float face){ vec3 dx = dFdx(pos), dy = dFdy(pos); float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1) * face; return normalize(abs(det) * n - sign(det) * (hx * r1 + hy * r2)); }\nvoid main() {`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float px = length(fwidth(vP)); vec3 wn = normalize(vWN); pat = pattern(vP, px, wn); diffuseColor.rgb *= pat.rgb;
+        ${wear && pattern !== 'ground' ? 'float grime = fbm(vP * 1.9 + 40., px * 1.9), drip = fbm(vP * vec3(5., .5, 5.) + 70., px * 5.); diffuseColor.rgb *= 1. - uAge * .55 * smoothstep(.45, .75, grime * .6 + drip * .4);' : ''}
+        ${wind === 'cloth' ? 'diffuseColor.rgb *= mix(vec3(.30, .32, .38), vec3(1.), smoothstep(.25, .98, abs(wn.z)));' : ''}
+        puddle = ${wet ? 'uWet * smoothstep(.75, .98, wn.y) * smoothstep(.50, .40, fbm(vP * .45 + 5., px))' : '0.'}; float wetK = ${wet ? 'uWet * mix(.75, 1., smoothstep(-.2, .7, wn.y))' : '0.'};`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float smudge = fbm(vP * 2.3 + 11., px * 2.3) - .5, fine = fbm(vP * 13. + 3., px * 13.) - .5; roughnessFactor = clamp(roughnessFactor + (smudge * 1.6 + fine * .8) * ${vary.toFixed(3)}, .04, 1.);
+        // wet: porous colour darkens, the film on top turns glossy
+        float por = clamp((roughnessFactor - .35) * 1.5, 0., 1.); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * diffuseColor.rgb * .5 + diffuseColor.rgb * .32, por * wetK); roughnessFactor = mix(roughnessFactor, min(roughnessFactor, .24), wetK * .8); roughnessFactor = mix(roughnessFactor, .045, puddle);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        ${bump && pattern !== 'none' ? `{ vec3 b = bumped(-vViewPosition, normal, pat.a * ${bump.toFixed(3)} * (1. - puddle), faceDirection); normal = normalize(mix(normal, b, smoothstep(.055, .012, px))); }` : ''}
+        ${liquid ? 'diffuseColor.rgb *= mix(.22, 1.35, pow(abs(dot(normal, normalize(vViewPosition))), 1.6)) * mix(.55, 1.25, smoothstep(.1, .85, vP.y));' : ''}
+        // shiny bumps smaller than a pixel would sparkle: turn that lost detail into roughness instead
+        { vec3 q = fwidth(normal); roughnessFactor = min(1., sqrt(roughnessFactor * roughnessFactor + min(.18, dot(q, q) * .5))); }`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        ${
+          glow
+            ? `#if NUM_DIR_LIGHTS > 0
+          { vec3 L = directionalLights[0].direction, V = normalize(vViewPosition); float through = pow(clamp(dot(V, -normalize(L + normal * .35)), 0., 1.), 3.) + .22 * clamp(dot(-normal, L), 0., 1.); reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * mix(vec3(1.), diffuseColor.rgb * 1.6, .5) * through * ${glow.toFixed(3)}; }
+        #endif`
+            : ''
+        }
+        if (vP.y < uCaus) { vec2 c = vP.xz * 1.1; float t = uTime * .55, k = 0.; for (int i = 0; i < 3; i++) { c += vec2(sin(c.y * 1.7 + t + float(i)), cos(c.x * 1.6 - t * .8)) * .55; k += pow(1. - abs(sin(c.x + c.y * .6)), 6.); } reflectedLight.directDiffuse *= 1. + k * 1.1 * exp((vP.y - uCaus) * .8); }`,
+      );
+    // the air code already carries the noise functions, so it must come before they are used
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <fog_pars_fragment>', '')
+      .replace('#include <common>', `#include <common>\n#include <fog_pars_fragment>\n${U.noise}`);
+  };
+  m.customProgramCacheKey = () => [pattern, bump, wear, wind, glow, wet, axis, vary, caustics != null, liquid].join();
+  return m;
+}
+
+/** Paper or glass that is lit from inside, brighter in the middle. */
+export const glowing = (color, strength) =>
+  new THREE.MeshStandardMaterial({ color: '#2a1a0c', emissive: color, emissiveIntensity: strength, roughness: 0.7 });

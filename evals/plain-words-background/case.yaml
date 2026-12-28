@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: plain-words-background
+expected_outcome: |
+  A short looping video of a warm interior with rain on the window, plus the HTML to play it, chosen without asking the user about techniques.

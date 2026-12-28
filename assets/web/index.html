@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Realistic scene</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #111;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+  <canvas id="view"></canvas>
+  <!-- Run "npm install" in this folder once. With a bundler such as Vite, remove the import map. -->
+  <script type="importmap">
+    { "imports": { "three": "./node_modules/three/build/three.module.min.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+  </script>
+  <script type="module" src="./main.js"></script>
+</html>
