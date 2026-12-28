@@ -15,6 +15,10 @@ Generated from `assets/scenes.json` by `python scripts/plan.py --write-docs`. Ed
 | **Flowers and blossom** | Subsurface scattering and translucency, Spine modeling, Wind and plant animation, Sheen, Ambient occlusion | Depth of field, Drifting particles, Detail normal blending (RNM) |
 | **Cloth, curtains and soft interiors** | Sheen, Detail normal blending (RNM), Contact shadows, Ambient occlusion; Cloth simulation for curtain, curtains, drapes, veil; Anisotropic highlights for silk, satin, velvet, sutra | Subsurface scattering and translucency, Anisotropic highlights, Cloth simulation |
 | **Paper and stationery** | Detail normal blending (RNM), Contact shadows, Soft shadows (PCSS), Surface imperfection | Subsurface scattering and translucency, Anisotropic highlights, Depth of field |
+| **Desert and dunes** | Wind-built dunes, Drifting particles, Lens-blurred particles, Aerial perspective, Soft shadows (PCSS) | Volumetric light, Level of detail and impostors |
+| **Snow and winter** | Snow cover, Drifting particles, Lens-blurred particles, Aerial perspective, Ambient occlusion | Subsurface scattering and translucency, Volumetric light, Lantern light |
+| **Particles as the picture** | Particle flow field, Lens-blurred particles, Tone mapping, Level of detail and impostors | Volumetric light, Motion blur |
+| **Glass and liquids** | Fresnel reflection, Absorption by thickness, Contact shadows, Surface imperfection | Depth of field, Thin-film iridescence, Caustics |
 | **Metal** | Fresnel reflection, Global illumination, Geometric specular anti-aliasing, Curvature and edge wear; Anisotropic highlights for brushed, brass, steel, satin | Anisotropic highlights, Depth of field |
 | **Stone, buildings and streets** | Triplanar mapping, Curvature and edge wear, Ambient occlusion, Surface imperfection | Decals, Stochastic / hex tiling, Wetness and puddles |
 | **Lamps at night** | Lantern light, Subsurface scattering and translucency, Soft shadows (PCSS), Tone mapping | Volumetric light, Wetness and puddles |
@@ -98,6 +102,36 @@ Generated from `assets/scenes.json` by `python scripts/plan.py --write-docs`. Ed
 - Soft shadows (PCSS): hard, cheap shadow.
 - Surface imperfection: perfectly flat; real sheets curl a little at the corners.
 - Anisotropic highlights: foil that looks like yellow paint.
+
+**Desert and dunes**
+
+- Wind-built dunes: round soft hills; real dunes have one gentle and one steep side.
+- Drifting particles: no sand in the air, so there seems to be no wind.
+- Lens-blurred particles: sand looks like white dots stuck on the lens.
+- Aerial perspective: far dunes as sharp as near ones.
+- Soft shadows (PCSS): no long shadows, so the dunes look flat.
+
+**Snow and winter**
+
+- Snow cover: white paint over everything, steep rock included.
+- Drifting particles: nothing falls.
+- Lens-blurred particles: hard white dots, all equally sharp.
+- Aerial perspective: far slopes as strong as near ones.
+- Ambient occlusion: no soft blue in hollows and footprints.
+
+**Particles as the picture**
+
+- Particle flow field: dots that slide in straight lines or jitter at random.
+- Lens-blurred particles: flat round stickers with no depth.
+- Tone mapping: colours burn out to white where particles overlap.
+- Level of detail and impostors: a phone that gets hot; draw fewer particles there.
+
+**Glass and liquids**
+
+- Fresnel reflection: no bright edges, so it looks like a hole.
+- Absorption by thickness: coloured plastic instead of liquid.
+- Contact shadows: it floats above the table.
+- Surface imperfection: computer-perfect; real glass has dust and fingerprints.
 
 **Metal**
 

@@ -52,6 +52,11 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
     const ao = new GTAOPass(scene, camera, size.x, size.y);
     ao.updateGtaoMaterial({ radius: focus.ao ?? 0.5, distanceExponent: 1, thickness: 1, scale: 1.1, samples: 16 });
     ao.blendIntensity = 0.85;
+    // gaps one pixel wide between leaves come out fully black and show as pepper: a corner in daylight is never darker than this
+    ao.pdMaterial.fragmentShader = ao.pdMaterial.fragmentShader.replace(
+      'gl_FragColor = FRAGMENT_OUTPUT;',
+      'gl_FragColor = vec4(max(denoised, vec3(.38)), 1.);',
+    );
     // this pass draws everything with a plain material, so mist and simulated cloth would appear at their unmoved place: leave them out
     const hide = ao.overrideVisibility.bind(ao);
     ao.overrideVisibility = () => {

@@ -247,8 +247,11 @@ export function setMood(look, tier) {
   if (look.weather === 'snow') {
     m.fog = m.fog * 0.8 + 0.0008;
     if (m.sun < 1.2 && m.lamps < 0.5) m.sun = 1.8;
-    m.ground = '#c9d3de';
-    m.hor = new THREE.Color(m.hor).lerp(new THREE.Color('#dfe6ee'), 0.4);
+    // snow throws light back at the sky, but at night there is little of it to throw
+    const lit =
+      Math.min(1, m.sun / 1.8 + 0.12) * (m.elev < 6 ? 0.6 : 1) * (look.light === 'night' ? 0.28 : look.light === 'bluehour' ? 0.6 : 1);
+    m.ground = new THREE.Color('#c9d3de').multiplyScalar(lit);
+    m.hor = new THREE.Color(m.hor).lerp(new THREE.Color('#dfe6ee').multiplyScalar(lit * 0.6 + 0.4 * lit * lit), 0.4);
   }
   U.uWind.value = look.wind;
   U.uWet.value = look.wet;

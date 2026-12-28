@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOODS, U, FX } from './core.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { real, glowing } from './materials.js';
 import { makeWater } from './water.js';
 import { Ripples, solveFlow, makeFloaters, makeSpray, makeBoat, afloat, swell, swellSize, hangCloth } from './life.js';
 import { makeCliff, makeFalling } from './falls.js';
+import { makeField } from './particles.js';
 import { Grammar, box } from './build.js';
-import { rng, step, makeLand, growTree, barkOf, leavesOf, scatter, blade, flower, rock, makeFish, makeDrift, makeRiver } from './nature.js';
+import { rng, step, makeLand, growTree, barkOf, leavesOf, scatter, blade, flower, rock, makeFish, makeDunes, makeRiver } from './nature.js';
 
 const TAU = Math.PI * 2,
   V = (...a) => new THREE.Vector3(...a);
@@ -53,8 +55,16 @@ const drifts = (plan, T) => {
   const w = plan.look.weather,
     has = plan.techniques.includes('particles');
   if (w === 'rain') return ['rain', T.bits * 5];
-  if (w === 'snow') return ['snow', T.bits * 4];
-  return has ? [/petal|sakura|blossom|flower|bunga|romantic|dream/i.test(plan.request) ? 'petals' : 'dust', T.bits] : null;
+  if (w === 'snow') return ['snow', T.bits * 26];
+  if (/firefl|glow ?worm|kunang/i.test(plan.request)) return ['fireflies', T.bits * 1.5];
+  if (/ember|spark|campfire|bonfire|api unggun/i.test(plan.request)) return ['embers', T.bits * 4];
+  if ((plan.scenes ?? []).includes('desert')) return ['sand', T.bits * 9];
+  return has
+    ? [
+        /petal|sakura|blossom|flower|bunga|romantic|dream/i.test(plan.request) ? 'petals' : 'dust',
+        /petal|sakura|blossom|flower|bunga|romantic|dream/i.test(plan.request) ? T.bits : T.bits * 4,
+      ]
+    : null;
 };
 
 function nature(scene, plan, mood, T, renderer) {
@@ -68,12 +78,34 @@ function nature(scene, plan, mood, T, renderer) {
     dry = plan.subject !== 'water' && !pond && !['still-water', 'river', 'sea', 'boat'].some(is),
     forest = /forest|woods|jungle|hutan/i.test(q),
     meadow = !snow && /flower|meadow|field|garden|bunga|taman/i.test(q),
-    L = makeLand(seed, T, { snow, dry, hills: plan.subject === 'water' ? 34 : 50, lake: close ? 26 : pond ? 24 : 36, river });
+    sand = is('desert') && dry,
+    L = sand
+      ? makeDunes(seed, T)
+      : makeLand(seed, T, { snow, dry, hills: plan.subject === 'water' ? 34 : 50, lake: close ? 26 : pond ? 24 : 36, river });
   scene.add(L.mesh);
   // walk forward from the south until the shore, and stand there
   let shore = dry ? 20 : 60;
   while (!dry && shore > -10 && L.at(0, shore) > 0.12) shore -= 0.25;
   const eye = V(0, Math.max(L.at(0, shore + 5), 0.3) + (pond ? 3.1 : river ? 2.3 : close ? 1.35 : 1.55), shore + 5);
+  // a hamlet: a few cabins on level ground, left and right of the view
+  const homes =
+    dry && !sand && plan.also.includes('building')
+      ? [
+          [-13, 32, 0.5],
+          [11, 37, -0.45],
+          [-3, 48, 0.15],
+          [24, 50, -0.7],
+          [-27, 47, 0.8],
+          [7, 62, -0.2],
+          [-14, 66, 0.4],
+        ].map(([x, d, ry]) => ({
+          x,
+          z: eye.z - d,
+          ry,
+          y: Math.min(...[-2, 2].flatMap((a) => [-2, 2].map((b) => L.at(x + a, eye.z - d + b)))),
+        }))
+      : [];
+  if (homes.length) makeCabins(scene, homes, { snow, lamps: mood.lamps, seed });
   let fishes = null;
   // the rock comes first: the water, the current, the plants and the trees all depend on it
   const cliff = river?.fall ? makeCliff(L.at, river.fall, seed, { streams: T.post ? 760 : 260, fine: T.post }) : null,
@@ -191,7 +223,7 @@ function nature(scene, plan, mood, T, renderer) {
     U.uCausK.value = +has('caustics');
     if (!has('caustics')) delete FX.dancingLight;
   }
-  FX.lightThrough = (on) => (U.uGlow.value = +on);
+  if (!sand) FX.lightThrough = (on) => (U.uGlow.value = +on);
   const blossom = /sakura|blossom|cherry|romantic/i.test(q),
     autumn = /autumn|fall colou?r|maple|musim gugur/i.test(plan.request),
     cols = blossom ? ['#f3c3cd', '#fff0f0'] : autumn ? ['#a8441a', '#d99a35'] : snow ? ['#c3cbd0', '#f4f7fa'] : ['#3c5420', '#6f8433'];
@@ -201,7 +233,7 @@ function nature(scene, plan, mood, T, renderer) {
       { pattern: 'none', wind: 'leaf', glow: blossom ? 0.7 : 0.9, wear: false },
     );
   const each = Math.ceil((T.trees * (forest ? 1.7 : 1)) / T.kinds);
-  for (let k = 0; k < T.kinds; k++) {
+  for (let k = 0; k < (sand ? 0 : T.kinds); k++) {
     const tall = !blossom && k % 2,
       many = snow ? 12 : 7,
       few = snow ? 0.4 : 1,
@@ -227,6 +259,7 @@ function nature(scene, plan, mood, T, renderer) {
         y > 17 ||
         L.slope(x, z) > 0.62 ||
         cliff?.inside(x, y, z, 0.8) ||
+        homes.some((h) => Math.hypot(h.x - x, h.z - z) < 7 || (Math.abs(h.x - x) < 4 && z > h.z)) ||
         (forest ? Math.abs(x + Math.sin(z * 0.12) * 2) < 2.4 : Math.abs(x) < 7 + (eye.z - z) * 0.12 && z > -4) ||
         z > eye.z + 3
       )
@@ -259,30 +292,37 @@ function nature(scene, plan, mood, T, renderer) {
           scene,
           shadow: list === near,
           tint: m === leaf ? 0.1 : 0.05,
-        });
+        }).userData.noAO = list === rest;
   }
   const gm = real(
       { color: snow ? '#b9b7a4' : '#7f8f3c', vertexColors: true, roughness: 0.65, side: THREE.DoubleSide },
       { pattern: 'none', wind: 'grass', glow: 0.8, wear: false },
     ),
     patch = (x, z) => 0.5 + 0.5 * Math.sin(x * 0.7 + Math.sin(z * 0.9) * 2) * Math.cos(z * 0.6);
-  scatter(
-    blade(T.blades > 20000 ? 4 : 2),
-    gm,
-    T.blades,
-    seed + 5,
-    (i, r) => {
-      const d = 0.8 + r() ** 1.7 * 30,
-        a = -Math.PI / 2 + (r() - 0.5) * 2.4,
-        x = eye.x + Math.cos(a) * d,
-        z = eye.z + 1 + Math.sin(a) * d,
-        y = L.at(x, z);
-      if (y < 0.1 || L.slope(x, z) > 0.8 || r() > (snow ? 0.55 * patch(x, z) - 0.36 : 0.25 + patch(x, z))) return null;
-      const tall = (0.16 + patch(x, z) * 0.3 + r() * 0.14) * (y < 0.35 ? 1.5 : 1) * (snow ? 0.6 : 1) * step(0.6, 3.4, d) + 0.05;
-      return { p: [x, y - 0.02, z], s: [1 + d * 0.07, tall, 1], tilt: 0.5 };
-    },
-    { scene, tint: 0.25 },
-  );
+  if (!sand)
+    scatter(
+      blade(T.blades > 20000 ? 4 : 2),
+      gm,
+      T.blades,
+      seed + 5,
+      (i, r) => {
+        const d = 0.8 + r() ** 1.7 * 30,
+          a = -Math.PI / 2 + (r() - 0.5) * 2.4,
+          x = eye.x + Math.cos(a) * d,
+          z = eye.z + 1 + Math.sin(a) * d,
+          y = L.at(x, z);
+        if (
+          y < 0.1 ||
+          L.slope(x, z) > 0.8 ||
+          homes.some((h) => Math.hypot(h.x - x, h.z - z) < 3.4) ||
+          r() > (snow ? 0.55 * patch(x, z) - 0.36 : 0.25 + patch(x, z))
+        )
+          return null;
+        const tall = (0.16 + patch(x, z) * 0.3 + r() * 0.14) * (y < 0.35 ? 1.5 : 1) * (snow ? 0.6 : 1) * step(0.6, 3.4, d) + 0.05;
+        return { p: [x, y - 0.02, z], s: [1 + d * 0.07, tall, 1], tilt: 0.5 };
+      },
+      { scene, tint: 0.25 },
+    );
   if (meadow)
     for (const [k, c] of ['#f4f0e6', '#e8a0b4', '#c9452f', '#8d86d6'].entries())
       scatter(
@@ -334,8 +374,8 @@ function nature(scene, plan, mood, T, renderer) {
   for (let k = 0; k < 3; k++)
     scatter(
       rock(seed + k),
-      stone,
-      26,
+      sand ? real({ color: '#8a6a4c', roughness: 0.92 }, { pattern: 'stone', scale: 1.6, bump: 1.2, caustics: null }) : stone,
+      sand ? 3 : 26,
       seed + 60 + k,
       (i, r) => {
         const a = r() * TAU,
@@ -366,7 +406,7 @@ function nature(scene, plan, mood, T, renderer) {
   const look2 = pond
     ? V(0, -0.4, shore - 4.2)
     : dry
-      ? V(0, eye.y + (meadow ? 0.1 : 1.1), eye.z - 20)
+      ? V(0, eye.y + (meadow || homes.length ? 0.1 : sand ? 0.7 : 1.1), eye.z - 20)
       : V(close ? -0.4 : 0, close ? 2.3 : 2.1, eye.z - 20);
   return {
     reach: 24,
@@ -383,6 +423,88 @@ function nature(scene, plan, mood, T, renderer) {
       c.lookAt(look2);
     },
   };
+}
+
+/** Small timber cabins: log walls, a gable roof with a thick lid of snow, lit windows with bars. All seven are drawn as copies. */
+function makeCabins(scene, homes, { snow, lamps, seed }) {
+  const W = 4.4,
+    D = 3.6,
+    H = 2.2,
+    up = 1.5,
+    logs = [],
+    roof = [],
+    lid = [],
+    glass = [],
+    frame = [],
+    stone = [box(W + 0.3, 0.7, D + 0.3, 0, -0.2, 0, 0.05), box(0.6, 2, 0.6, 1.2, H + 1.2, -0.5, 0.05)],
+    r = rng(seed + 9);
+  for (let i = 0; i < 10; i++) {
+    const y = 0.24 + i * 0.21,
+      log = (l) => new THREE.CylinderGeometry(0.115, 0.12, l, 9).rotateZ(Math.PI / 2);
+    for (const s of [-1, 1]) {
+      logs.push(log(W + 0.5).translate((r() - 0.5) * 0.1, y, (s * D) / 2));
+      logs.push(
+        log(D + 0.5)
+          .rotateY(Math.PI / 2)
+          .translate((s * W) / 2, y + 0.1, (r() - 0.5) * 0.1),
+      );
+    }
+  }
+  for (let i = 0; i < 8; i++)
+    for (const s of [-1, 1]) logs.push(box(0.08, 0.2, D * (1 - (i + 0.5) / 8), (s * W) / 2, H + 0.1 + (i + 0.5) * (up / 8), 0, 0.01)); // gable boards
+  const pitch = Math.atan2(up + 0.12, D / 2),
+    slope = Math.hypot(up, D / 2) + 0.55,
+    tilt = (g, s, lift) =>
+      g
+        .translate(0, lift, -slope / 2 + 0.03)
+        .rotateX(-pitch)
+        .rotateY(s > 0 ? Math.PI : 0)
+        .translate(0, H + up + 0.12, 0);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 9; i++) roof.push(tilt(box((W + 1.1) / 9 - 0.015, 0.06, slope, ((i - 4) * (W + 1.1)) / 9, 0, 0, 0.012), s, 0));
+    if (snow) lid.push(tilt(box(W + 1.2, 0.27, slope + 0.08, 0, 0, 0, 0.12), s, 0.15));
+  }
+  if (snow) lid.push(box(0.72, 0.18, 0.72, 1.2, H + 2.26, -0.5, 0.08));
+  const pane = (x, z, w, h, side) => {
+    const at = (g) => (side ? g.rotateY(Math.PI / 2) : g).translate(x, 1.35, z);
+    glass.push(at(box(w, h, 0.02)));
+    for (const k of [-1, 0, 1]) {
+      frame.push(at(box(0.06, h + 0.12, 0.09, (k * w) / 2, 0, 0.03)));
+      if (k) frame.push(at(box(w + 0.2, 0.07, 0.12, 0, (k * h) / 2, 0.03)));
+    }
+    frame.push(at(box(w, 0.04, 0.07, 0, 0, 0.03)));
+  };
+  pane(-1.2, D / 2 + 0.11, 0.8, 0.8);
+  pane(1.35, D / 2 + 0.11, 0.8, 0.8);
+  pane(W / 2 + 0.12, 0, 0.8, 0.8, true);
+  pane(-W / 2 - 0.12, 0, 0.8, 0.8, true);
+  frame.push(box(0.86, 1.8, 0.1, 0.1, 1, D / 2 + 0.1, 0.02));
+  const join = (l) =>
+      mergeGeometries(
+        l.map((g) => {
+          g = g.index ? g.toNonIndexed() : g;
+          for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k);
+          return g;
+        }),
+      ),
+    put = (l, m) =>
+      l.length &&
+      scatter(join(l), m, homes.length, seed, (i) => ({ p: [homes[i].x, homes[i].y + 0.1, homes[i].z], s: 1, ry: homes[i].ry }), {
+        scene,
+        shadow: true,
+        tint: 0.08,
+      });
+  const wood = (c) => real({ color: c, roughness: 0.86 }, { pattern: 'wood', scale: 1, bump: 1.4 });
+  put(logs, wood('#6b4a31'));
+  put(roof, wood('#4a3a30'));
+  put(frame, wood('#33261d'));
+  put(stone, real({ color: '#857f78', roughness: 0.9 }, { pattern: 'stone', scale: 2, bump: 1.4 }));
+  put(lid, real({ color: '#ffffff', roughness: 0.8 }, { pattern: 'plaster', scale: 0.8, bump: 2, wear: false, wet: false }));
+  put(glass, lamps > 0.3 ? glowing('#ffa552', 1.4 + lamps * 2.6) : real({ color: '#1c2226', roughness: 0.08 }, { pattern: 'none' }));
+  if (lamps > 0.3) {
+    const front = homes.map((h) => V(h.x + Math.sin(h.ry) * 2.6, h.y + 1.35, h.z + Math.cos(h.ry) * 2.6));
+    for (const p of front.slice(0, 3)) lampLight(scene, p, 5 * lamps, 11);
+  }
 }
 
 function building(scene, plan, mood, T) {
@@ -669,6 +791,33 @@ void main(){ vec2 p = vU * vec2(4.1, 2.3); vec2 o = (drops(p, 9.) + drops(p + 3.
   };
 }
 
+/**
+ * Coloured liquid or thick glass. The ray is bent on the way in, bounces inside the box, and loses colour with every centimetre
+ * (Beer-Lambert), so thin places are pale and long paths are deep. Cheap: a few lines of arithmetic, no extra render.
+ */
+function liquid(color, [w, h, d], y0, { wall, floor }) {
+  const c = new THREE.Color(color),
+    m = new THREE.ShaderMaterial({
+      uniforms: {
+        uK: { value: new THREE.Vector3(...c.toArray().map((x) => -Math.log(Math.max(0.004, x)) * 2.4)) },
+        uB: { value: new THREE.Vector3(w / 2, h / 2, d / 2) },
+        uWall: { value: new THREE.Color(wall) },
+        uFloor: { value: new THREE.Color(floor) },
+      },
+      vertexShader: `varying vec3 o, n, e; void main(){ o = position - vec3(0., ${(y0 + h / 2).toFixed(4)}, 0.); n = normal; e = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - vec3(0., ${(y0 + h / 2).toFixed(4)}, 0.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+      fragmentShader: `uniform vec3 uK, uB, uWall, uFloor; varying vec3 o, n, e; uniform mat4 modelMatrix;
+// what a ray meets after it leaves: the table if it comes down close by, else the wall, with soft lights left and right
+vec3 room(vec3 v, vec3 p){ vec3 r = normalize(mat3(modelMatrix) * v); float down = (p.y + uB.y + .08) / max(-r.y, 1e-3), lamp = 1.6 * smoothstep(.62, .8, -r.x * .8 + r.y * .4) + 1. * smoothstep(.9, .96, r.x); return mix(uFloor * (.45 + .5 * smoothstep(0., .5, down)), uWall * (.95 + .3 * r.y) + vec3(1., .98, .94) * lamp, smoothstep(.8, 1.3, down)); }
+void main(){ vec3 N = normalize(n), I = normalize(o - e), v = refract(I, N, .75), p = clamp(o, .03 - uB, uB - .03), T = vec3(1.), c = vec3(0.); float F = .02 + .98 * pow(1. - max(dot(-I, N), 0.), 5.);
+  for (int i = 0; i < 4; i++) { vec3 s = (sign(v) * uB - p) / (v + sign(v) * 1e-5); float t = min(s.x, min(s.y, s.z)); vec3 q = p + v * t, k = t == s.x ? vec3(sign(v.x), 0., 0.) : t == s.y ? vec3(0., sign(v.y), 0.) : vec3(0., 0., sign(v.z)); T *= exp(-uK * t); vec3 w = refract(v, -k, 1.333); if (dot(w, w) > .01) { c += T * room(w, q) * .94; T *= .06; } v = reflect(v, k); p = q; }
+  c = c * (1. - F) + room(reflect(I, N), o) * F * .6; gl_FragColor = vec4(c, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    });
+  return m;
+}
+
 async function product(scene, plan, mood, T) {
   const q = plan.request,
     lux = plan.look.shine > 0.55 || /expens|luxur|premium|mewah|elegan/i.test(q),
@@ -679,7 +828,16 @@ async function product(scene, plan, mood, T) {
       p.add(o);
       return o;
     },
-    bg = lux ? '#2b333c' : '#e2e0db';
+    bg = lux ? '#2b333c' : '#e2e0db',
+    table = /\btable|desk|counter|\bshelf|meja/i.test(q)
+      ? /wood|oak|walnut|kayu/i.test(q)
+        ? 'wood'
+        : /marble|marmer/i.test(q)
+          ? 'marble'
+          : /stone|granite|slate|concrete|rock|batu/i.test(q)
+            ? 'stone'
+            : 'wood'
+      : null;
   const pts = [];
   for (let i = 0; i <= 40; i++) {
     const t = i / 40;
@@ -696,7 +854,7 @@ async function product(scene, plan, mood, T) {
   for (let i = 0; i < P.count; i++) {
     const k = Math.round((0.5 - P.getY(i)) * 40),
       [z, y] = pts[40 - k];
-    P.setXYZ(i, P.getX(i) * 24, y, z);
+    P.setXYZ(i, P.getX(i) * 24, y - (table ? 1.5 : 0), z - (table ? 1.5 : 0));
   }
   cyc.computeVertexNormals();
   if (cyc.attributes.normal.getY(P.count - 1) < 0) {
@@ -709,7 +867,20 @@ async function product(scene, plan, mood, T) {
     scene,
   );
   let top = 0;
-  if (lux) {
+  if (table) {
+    // a real table: thick top, soft worn edge, more roughness detail near the lens than anything else in the picture
+    const look = { wood: ['#8a5f3c', 'wood', 1.4, 0.5], stone: ['#77756f', 'stone', 2.4, 0.42], marble: ['#e6e2db', 'marble', 1, 0.16] }[
+      table
+    ];
+    add(
+      box(4.6, 0.16, 2.1, 0, -0.08, -0.1, 0.02),
+      real(
+        { color: look[0], roughness: look[3], ...(table === 'marble' && { clearcoat: 0.5, clearcoatRoughness: 0.1 }) },
+        { pattern: look[1], scale: look[2], bump: table === 'marble' ? 0 : 0.7, wear: false },
+      ),
+      scene,
+    );
+  } else if (lux) {
     top = 0.16;
     add(
       new THREE.CylinderGeometry(0.8, 0.82, 0.16, 128).translate(0, 0.08, 0),
@@ -727,7 +898,32 @@ async function product(scene, plan, mood, T) {
     const c = b.getCenter(V());
     o.position.set(-c.x * k, -b.min.y * k, -c.z * k);
     o.traverse((m) => {
-      if (m.isMesh) m.castShadow = m.receiveShadow = true;
+      if (!m.isMesh) return;
+      m.castShadow = m.receiveShadow = true;
+      // most models come with one even roughness, which reads as plastic. Keep their colours and pictures, add smudges and fine wear
+      const a = m.material;
+      if (a?.isMeshStandardMaterial && !a.roughnessMap && !a.transmission && !a.transparent) {
+        const keep = {};
+        for (const k of [
+          'color',
+          'map',
+          'normalMap',
+          'normalScale',
+          'aoMap',
+          'metalnessMap',
+          'metalness',
+          'roughness',
+          'emissive',
+          'emissiveMap',
+          'emissiveIntensity',
+          'side',
+          'vertexColors',
+          'alphaTest',
+          'flatShading',
+        ])
+          if (a[k] != null) keep[k] = a[k];
+        m.material = real(keep, { pattern: 'none', scale: 1.6 * k, axis: 'x', wear: false, wet: false, vary: 0.2 });
+      }
     });
     height = s.y * k;
     group.add(o);
@@ -833,13 +1029,35 @@ async function product(scene, plan, mood, T) {
         .translate(0, y + b, 0);
     };
     add(slab(W, H, D, 0.09, 0), glass).castShadow = true;
+    const inner = [W - 0.13, H * 0.66, D - 0.12];
     add(
-      slab(W - 0.13, H * 0.66, D - 0.12, 0.06, 0.075),
-      real(
-        { color: '#a9591c', roughness: 0.08, transparent: false, clearcoat: 1 },
-        { pattern: 'none', vary: 0.01, glow: 0.5, wet: false, liquid: true },
-      ),
+      slab(...inner, 0.06, 0.075),
+      liquid('#e8903a', inner, 0.075, {
+        wall: lux ? '#b3a592' : bg /* a light card behind a dark bottle, as photographers do: without it the liquid turns black */,
+        floor: table ? { wood: '#8a5f3c', stone: '#77756f', marble: '#e6e2db' }[table] : bg,
+      }),
     ).receiveShadow = false;
+    // light that passed through the liquid lands as an amber patch inside the shadow
+    const way = mood.dir.clone().multiplyScalar(-1 / mood.dir.y),
+      spill = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          uniforms: { uC: { value: new THREE.Color('#cf8a24') } },
+          vertexShader:
+            'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+          fragmentShader:
+            'uniform vec3 uC; varying vec2 q; void main(){ float r = dot(q, q), k = exp(-r * 3.) * (.55 + 1.1 * exp(-pow((q.x + q.y * .35) * 5., 2.))) * smoothstep(1., .5, r); gl_FragColor = vec4(uC * k * .6, 1.); }',
+        }),
+      );
+    spill.scale.set(0.95, 1, 0.6);
+    spill.position.set(way.x * 0.62, top + 0.004, way.z * 0.5);
+    spill.rotation.y = Math.atan2(-way.z, way.x);
+    spill.renderOrder = 3;
+    scene.add(spill);
+    FX.colouredShadow = (on) => (spill.visible = on);
     add(new THREE.CylinderGeometry(0.115, 0.115, 0.07, 64).translate(0, H + 0.03, 0), metal);
     add(
       new THREE.CylinderGeometry(0.008, 0.008, 0.72, 10).translate(0, 0.52, 0),
@@ -849,7 +1067,7 @@ async function product(scene, plan, mood, T) {
       slab(0.34, 0.36, 0.25, 0.05, H + 0.065),
       real({ color: '#2c333c', roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.06 }, { pattern: 'none', vary: 0.05, wet: false }),
     );
-    add(slab(0.345, 0.028, 0.255, 0.05, H + 0.075), metal);
+    add(slab(0.352, 0.034, 0.262, 0.054, H + 0.075), metal);
     const label = add(
       new THREE.PlaneGeometry(0.34, 0.3).translate(0, 0.46, D / 2 + 0.002),
       real({ color: '#f1ede4', roughness: 0.7 }, { pattern: 'plaster', scale: 8, bump: 0.2, wear: false, wet: false }),
@@ -877,8 +1095,8 @@ async function product(scene, plan, mood, T) {
     softboxes: true,
     fov: 26,
     focus: { ao: 0.18, dome: false, dof: 0.00022, at: V(0, top + height * 0.5, 0.15) },
-    box: [3, 2, 3],
-    drift: null,
+    box: [7, 4, 11],
+    drift: /dust|particle|sparkl|glitter|partikel|debu/i.test(q) ? ['gold', T.bits * 9] : null,
     update: (t) => {
       group.rotation.y = turned - 0.32 + Math.sin((t / 8) * TAU) * 0.35;
     },
@@ -952,5 +1170,83 @@ function fabric(scene, plan) {
   };
 }
 
-export const SCENES = { landscape: nature, water: nature, plants: nature, building, interior, product, fabric, texture: product };
-export { drifts, makeDrift, MOODS };
+/** A page of particles. The words choose the shape; the pointer pushes them gently aside. */
+function particles(scene, plan, mood, T) {
+  const q = plan.request,
+    shape = /galax|nebula|spiral|galaksi/i.test(q)
+      ? 'galaxy'
+      : /globe|sphere|planet|ball|orb|earth|bola/i.test(q)
+        ? 'globe'
+        : /wave|ocean|sea|terrain|gelombang|ombak/i.test(q)
+          ? 'wave'
+          : 'veil',
+    light = /\b(white|bright|light) (background|page|theme|site)|putih/i.test(q);
+  const pairs = [
+      [/gold|emas|champagne|luxur/i, ['#c98f45', '#ffdca0', '#14100b']],
+      [/green|hijau/i, ['#4f9c7a', '#d8f0a8', '#07130f']],
+      [/red|merah|fire|ember/i, ['#b8402c', '#ffb36b', '#160908']],
+      [/pink|rose|romantic/i, ['#c98aa0', '#ffd9d0', '#1a0f14']],
+      [/blue|biru|cyan|tech/i, ['#4f8fe0', '#bfe4ff', '#06101f']],
+    ],
+    colors = (pairs.find(([r]) => r.test(q)) ?? [0, ['#7fa8dc', '#ffcf9a', '#0a1220']])[1].slice();
+  if (light) {
+    colors[0] = '#' + new THREE.Color(colors[0]).multiplyScalar(0.5).getHexString();
+    colors[1] = '#' + new THREE.Color(colors[1]).multiplyScalar(0.45).getHexString();
+    colors[2] = '#f1efea';
+  }
+  const f = makeField(shape, T.post ? (T.shadow > 3000 ? 170000 : 100000) : 32000, plan.seed, { colors, light }),
+    want = V(),
+    ray = V(),
+    eye = { x: 0, y: 0 },
+    see = { x: 0, y: 0 };
+  scene.add(f.group);
+  let push = 0,
+    last = 0;
+  return {
+    reach: 6,
+    center: [0, 0, 0],
+    fov: 42,
+    dome: false,
+    focus: { ao: false, dome: false },
+    box: [8, 6, 8],
+    drift: null,
+    point(x, y, cam) {
+      see.x = x;
+      see.y = y;
+      ray.set(x, y, 0.5).unproject(cam).sub(cam.position).normalize();
+      want.copy(cam.position).addScaledVector(ray, 8);
+      push = 0.8;
+    },
+    update(t) {
+      const k = U.live ? 1 - Math.exp(-Math.min(0.1, Math.abs(t - last)) * 5) : 0;
+      last = t;
+      eye.x += (see.x - eye.x) * k;
+      eye.y += (see.y - eye.y) * k;
+      f.hand.x += (want.x - f.hand.x) * k;
+      f.hand.y += (want.y - f.hand.y) * k;
+      f.hand.z += (want.z - f.hand.z) * k;
+      f.hand.w += (push - f.hand.w) * k;
+      push *= 1 - k * 0.15;
+    },
+    camera(t, c, a) {
+      const far = a < 1 ? 1.35 : 1,
+        w = (t / 8) * TAU,
+        high = shape === 'galaxy' ? 4.2 : shape === 'wave' ? 0.7 : 0.4;
+      c.position.set(Math.sin(w) * 0.25 + eye.x * 0.5, high + Math.cos(w) * 0.1 + eye.y * 0.3, (shape === 'globe' ? 8 : 8.4) * far);
+      c.lookAt(0, shape === 'wave' ? -0.5 : 0, 0);
+    },
+  };
+}
+
+export const SCENES = {
+  particles,
+  landscape: nature,
+  water: nature,
+  plants: nature,
+  building,
+  interior,
+  product,
+  fabric,
+  texture: product,
+};
+export { drifts, MOODS };

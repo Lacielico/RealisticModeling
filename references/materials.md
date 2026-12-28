@@ -30,6 +30,13 @@ These are working ranges. Pure black and pure white break bounced light. Metalne
 - **Glass**: needs something to reflect. Add large soft light panels around it and a darker surround.
 - **Liquid in glass**: leave a small gap to the glass, and darken it toward the edge, where the light path is longer.
 
+## Liquid and thick glass
+Orange paint is not perfume. Bend the view where it enters, follow it to the far side of the liquid, and remove colour for every centimetre it travels. Thin parts become pale and thick parts deep. Let it bounce 3 or 4 times where it meets the wall at a flat angle; that gives the bright and dark lines at the bottom.
+Against a dark wall the liquid turns black, as in real life. Photographers put a light card behind the bottle: do the same. Coloured light also lands inside the shadow.
+
+## Snow
+Snow lies where the ground is less steep than about 40 degrees; above that show rock. Wind packs it into low ridges, and a few crystals flash. At night the sky must stay darker than the snow. Roofs carry a thick lid with a soft edge, not white paint.
+
 ## Wet
 Porous colour gets darker and richer, roughness drops to about 0.2, puddles lie flat in low places and mirror. Metal and glazed things barely change colour.
 

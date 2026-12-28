@@ -56,6 +56,14 @@ CASES = {
     "brushed brass lamp on a white background": dict(subject="product", light="studio", t="+anisotropy -complementary"),
     "silk scarf video": dict(output="video", t="+anisotropy +sheen"),
     "mountains without water": dict(subject="landscape", t="+erosion -water -ripplesim"),
+    "website background with floating glowing particles and dust": dict(
+        subject="particles", output="background", t="+particlefield +particleblur -trees -sheen"
+    ),
+    "3d particle galaxy hero section, gaming pc": dict(subject="particles", device="high", how="live", t="+particlefield"),
+    "gold particles around a perfume bottle": dict(subject="product", t="+absorption +particlefield +particleblur"),
+    "desert dunes landscape website background": dict(subject="landscape", t="+dunes +particles +aerial -trees -erosion"),
+    "snowy mountain village at night": dict(subject="landscape", weather="snow", light="night", t="+snowpack +erosion +lantern"),
+    "a perfume bottle on a stone table": dict(subject="product", t="+absorption +contact"),
     "a clean modern living room without clutter": dict(subject="interior", t="-decals -edgewear"),
 }
 

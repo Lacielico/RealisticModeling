@@ -23,9 +23,21 @@ Stems and grass: when the tip leans by `d`, lower it to `sqrt(h^2 - d^2)`, so th
 5. Play it in the vertex shader on a finer mesh that has its own pleats. Get normals from the slope of the offsets.
 It costs almost nothing while playing. Leave it out of helper passes that ignore the offsets.
 
+## Particles
+Particles look fake when they are flat round stickers, all equally sharp, sliding in straight lines or shaking at random.
+- **Give each a size in metres** and blur it by its distance from the focus. The blurred disc is larger and must be fainter by the same area: light times (real radius / drawn radius) squared. Never draw one thinner than a pixel; fade it instead.
+- **Move them with swirling air**: take the curl of a noise field, not the noise itself. They then flow around each other and never bunch up.
+- **Many small, few large.** Raise a random number to the 6th or 7th power for the size.
+- **Give the cloud a shape** (veil, wave, globe, galaxy) with loose dust around it, and one side lit warmer than the other. Even noise over the whole page looks like static.
+- Dust lights up strongly toward the sun. Snow falls about 1 m a second, sand runs low over the ground, embers rise, fireflies blink slowly.
+- Adding light works on a dark page. On a white page use darker particles that cover instead.
+- Keep the middle calm where text goes, and let the pointer push particles only a little.
+
+`lib/particles.js`: `makeDrift(kind, count, seed, box, mood)` for petals, dust, gold, sand, snow, rain, fireflies and embers in any scene; `makeField(shape, count, seed, {colors, light})` for a whole page.
+
 Make every frame depend only on the time: `renderAt(t)`. Frames can then be drawn in any order, repeated, and rendered to film. Avoid adding up small steps, and avoid `Math.random()` while running.
 
-**Loops**: camera paths can repeat exactly, but wind and water rarely do. Render one extra second and dissolve it into the first one (`film.mjs --loop`). Eight seconds or more hides the repeat. Do not play a clip backwards: rain, petals and water give it away.
+**Loops**: give every sine a whole number of turns in the loop, move noise on a circle, and let anything that travels fade in and out within its life. Test it: draw second 0 and second 8 and count changed pixels. In the starter, particles, dunes, snow and forests repeat exactly; simulated water does not. For the rest: Render one extra second and dissolve it into the first one (`film.mjs --loop`). Eight seconds or more hides the repeat. Do not play a clip backwards: rain, petals and water give it away.
 
 Respect the visitor's reduced-motion setting: show the still picture.
 

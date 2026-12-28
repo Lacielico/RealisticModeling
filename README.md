@@ -12,6 +12,10 @@ You describe what you want in everyday words. The skill works out the light, mat
 
 *Say "river" and the whole set comes along: reflection, bent light, ripples, current, wet banks and a boat that floats. Say "waterfall" and the water is dropped over a cracked cliff and breaks on its ledges.*
 
+![Desert dunes, a snowy village at night, a particle veil, a particle galaxy, a perfume bottle in gold dust and a mountain meadow](docs/worlds.jpg)
+
+*For 3D websites: "desert dunes", "snowy mountain village at night", "floating glowing particles", "particle galaxy", "gold particles around a perfume bottle", "mountain landscape at noon".*
+
 ## Try saying
 
 - "a cozy cafe background for my website, raining outside, most people use phones"
@@ -57,7 +61,8 @@ Tool documentation: [Codex](https://developers.openai.com/codex/skills), [Cursor
 ### What was tested
 
 - The installer: all folder layouts above, on Windows.
-- The effects: `effects.mjs` on the river, lake and curtain scenes. The same moment drawn twice differs by 0 %. In the river scene with a strong card, reflection changes 88 % of the water, the current 45 %, spray 34 %, ripples 19 % and fish 4 %. The cliff changes 55 % of the whole picture, the falling strands 14 % and the drops 7 %.
+- The effects: `effects.mjs` on the river, lake and curtain scenes. The same moment drawn twice differs by 0 %. In the river scene with a strong card, reflection changes 88 % of the water, the current 45 %, spray 34 %, ripples 19 % and fish 4 %. The cliff changes 55 % of the whole picture, the falling strands 14 % and the drops 7 %. In a particle page, the particles change 42 % of the picture, the swirling air 60 % and the lens blur 32 %.
+- Loops: second 0 against second 8 differs by 0 to 0.01 % in the particle, dune, snow and mountain scenes. The waterfall differs by 9 %, so its film needs the hidden seam.
 - The river scene ran at 50 frames a second on one laptop's built-in Intel graphics, in the light version. The time each single effect costs was not measured.
 - Claude Code: the skill was built and its scripts and scenes were run there.
 - Codex 0.147: it lists the skill and picks it by itself for an everyday request. A full build in Codex has not been tested.
@@ -96,7 +101,7 @@ node scripts/film.mjs assets/web out --seconds 8 --loop
 | `scripts/texture.py` | seamless texture sets, 12 materials |
 | `scripts/capture.mjs`, `effects.mjs`, `film.mjs`, `check_image.py` | stills, speed, on/off check of every effect, video, and checks |
 | `assets/web/` | Three.js starter: landscape, lake, river, waterfall, boat, plants, building, room, product, cloth |
-| `references/` | short guides with sources, [all 56 techniques](references/techniques.md), [what each scene needs](references/scenes.md), [the word list](references/plain-words.md) |
+| `references/` | short guides with sources, [all 61 techniques](references/techniques.md), [what each scene needs](references/scenes.md), [the word list](references/plain-words.md) |
 | `evals/` | example requests for testing the skill |
 
 ## Limits

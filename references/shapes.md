@@ -25,6 +25,20 @@ Get size right first. Work in metres and place something of known size (a door i
 - Use a lighter shape beyond about 20 m. For leaves: one seventh as many, three times larger.
 - Wave function collapse suits tiles with matching edges (streets, floors). It does not suit organic shapes.
 
+## Rocks
+A ball with noise on it looks like a potato, and flat triangles look like an old game. Cut a ball with about 15 random planes, soften the edges where they meet, then add a little roughness. Join the points first, so the light runs smoothly over each face.
+
+## Far mountains
+Fine bumps vanish at a distance, so mountains turn into smooth lumps. Give the rock large features of its own, 5 to 50 m: tilted layers and gullies. Drop only what is smaller than a pixel.
+Do not take that relief from screen derivatives of the height. Those are shared by blocks of 2 x 2 pixels, and far rock shows small squares. Work out the height three times per pixel instead, only where the ground is steep.
+One-cell gullies from the erosion step catch a low sun as bright scratches: smooth steep ground slightly after eroding.
+
+## Dunes
+Wind builds a long gentle slope and sand slides down the other side at about 33 degrees. Bend the crest lines with noise and let the height fade in and out along them. Put the points close together near the camera and far apart at the horizon, and round far crests more, or they show beads. Ripples of 10 to 15 cm lie across the wind and stop on the steep side.
+
+## Models from a file
+Set the scale from the size of the model, since files come in metres, centimetres or anything else. Most carry one even roughness and look like plastic: keep their colours and pictures, add smudges and a soft contact shadow. Bevel visible edges in the modelling program; a shader cannot do that well.
+
 ## A stepped cliff
 Ground made from a height map cannot stand upright: one step of the grid becomes a smooth, stretched wall. Describe a wall the other way round, by how far it stands out from a line, for each place along it and each height:
 - about four ledges, broken into pieces of 2 to 3 m that sit a little higher or lower and stand out more or less

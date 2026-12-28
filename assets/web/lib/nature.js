@@ -1,6 +1,6 @@
 // Land carved by rain, trees that grow toward light, grass, stones, fish and drifting things.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { real } from './materials.js';
 import { U } from './core.js';
 
@@ -150,6 +150,49 @@ export function erode(
   }
 }
 
+/**
+ * Dunes: wind builds a long gentle slope, then sand slides down the steep side at about 33 degrees. Crests wander and fade out.
+ * Worked out per point instead of on a grid, so the points can stand close together where the camera is.
+ */
+export function makeDunes(seed, T, { size = 420, z0 = 20 } = {}) {
+  const N = noise2(seed),
+    wave = (x, z, L, tall, k, soft) => {
+      const w = N.fbm(x / L / 1.9 + k, z / L / 1.9, 3),
+        u = (x * 0.86 + z * 0.5) / L + w * 1.5,
+        s = u - Math.floor(u),
+        top = 0.76,
+        q = s < top ? s / top : (1 - s) / (1 - top);
+      return (
+        tall *
+        (0.25 + 0.95 * step(-0.35, 0.4, N.fbm(x / L / 2.7 + k * 3, z / L / 2.7 + 7, 2))) *
+        (s < top ? q * q * (1.9 - 0.9 * q) : q * (0.75 + 0.25 * q)) *
+        (1 - soft * step(1 - soft * 3, 1, q))
+      );
+    },
+    at = (x, z) => {
+      const d = Math.hypot(x, z - z0);
+      return (
+        wave(x, z, 34, 4.4, 1, 0.03 + 0.24 * step(12, 70, d)) * mix(0.55, 1, step(6, 40, d)) +
+        wave(x, z, 118, 30, 5, 0.2) * step(25, 130, d) +
+        N.fbm(x * 0.05, z * 0.05, 3) * 0.7 +
+        1
+      );
+    };
+  const n = T.grid > 200 ? 560 : 260,
+    g = new THREE.PlaneGeometry(2, 2, n - 1, n - 1).rotateX(-Math.PI / 2),
+    P = g.attributes.position,
+    near = (u) => (Math.sign(u) * (0.07 * Math.abs(u) + 0.93 * Math.abs(u) ** 3) * size) / 2;
+  for (let i = 0; i < P.count; i++) {
+    const x = near(P.getX(i)),
+      z = near(P.getZ(i)) + z0;
+    P.setXYZ(i, x, at(x, z), z);
+  }
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, real({ color: '#ffffff', roughness: 0.88 }, { pattern: 'sand', wear: false, vary: 0.05, glow: 0 }));
+  mesh.receiveShadow = mesh.castShadow = true;
+  return { mesh, at, slope: (x, z) => Math.hypot(at(x + 0.6, z) - at(x - 0.6, z), at(x, z + 0.6) - at(x, z - 0.6)) / 1.2, size, map: null };
+}
+
 /** A valley with a lake in the middle and hills around it. Returns the mesh, a height lookup and a height map for the water. */
 export function makeLand(
   seed,
@@ -184,6 +227,15 @@ export function makeLand(
   const before = h.slice();
   if (T.drops) erode(h, n, T.drops, seed + 1);
   for (let i = 0; i < h.length; i++) h[i] = mix(before[i], h[i], bed[i]); // the lake and its banks keep their shape: washed-down soil would fill it
+  if (T.drops) {
+    // gullies one cell wide catch the sun as bright scratches: soften the steep ground a little, the material brings the fine relief back
+    const c = h.slice();
+    for (let j = 1; j < n - 1; j++)
+      for (let i = 1; i < n - 1; i++) {
+        const k = j * n + i;
+        h[k] = mix(c[k], (c[k - 1] + c[k + 1] + c[k - n] + c[k + n]) / 4, 0.55 * bed[k]);
+      }
+  }
   for (let i = 0; i < h.length; i++) h[i] *= cell;
   const at = (x, z) => {
     const u = clamp((x / size + 0.5) * (n - 1), 0, n - 1.001),
@@ -200,7 +252,7 @@ export function makeLand(
   for (let i = 0; i < P.count; i++) P.setY(i, h[i]);
   g.computeVertexNormals();
   const mat = snow
-    ? real({ color: '#e9eef5', roughness: 0.75 }, { pattern: 'plaster', scale: 0.6, bump: 6, wet: false })
+    ? real({ color: '#ffffff', roughness: 0.8 }, { pattern: 'snow', wear: false, wet: false, vary: 0.06 })
     : real({ color: '#ffffff', roughness: 0.92 }, { pattern: 'ground', bump: 1.3, caustics: caustics ? level : null });
   const mesh = new THREE.Mesh(g, mat);
   mesh.receiveShadow = true;
@@ -532,18 +584,23 @@ export function flower(petals = 6) {
 }
 
 export function rock(seed, detail = 3) {
-  const g = new THREE.IcosahedronGeometry(0.5, detail * 3),
+  // broken rock has flat faces with worn edges: cut a ball with planes, soften where they meet, then roughen
+  const g = mergeVertices(new THREE.IcosahedronGeometry(0.5, detail * 5).deleteAttribute('uv').deleteAttribute('normal')),
     P = g.attributes.position,
     N = noise2(seed),
-    v = new THREE.Vector3();
+    r = rng(seed * 3 + 1),
+    v = new THREE.Vector3(),
+    cuts = [];
+  for (let i = 0; i < 15; i++) cuts.push([new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), 0.3 + r() * 0.16]);
   for (let i = 0; i < P.count; i++) {
     v.fromBufferAttribute(P, i).normalize();
-    const f = 1 + N.fbm(v.x * 1.3 + 5, v.y * 1.3 + v.z * 1.7, 3) * 0.55,
-      q = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
-    v.multiplyScalar((0.5 * f) / mix(1, q * 1.25, 0.55));
-    P.setXYZ(i, v.x * 1.25, v.y * 0.72, v.z);
+    let s = 0;
+    for (const [d, h] of cuts) s += Math.exp(-26 * Math.min(4, h / Math.max(0.04, v.dot(d))));
+    const f = Math.min(0.56, -Math.log(s) / 26),
+      rough = N.fbm(v.x * 2.6 + v.z * 1.9 + 5, v.y * 2.6 - v.z * 1.3, 4) * 0.1 + N.fbm(v.x * 9 + v.z * 7, v.y * 9 - v.z * 5, 3) * 0.025;
+    v.multiplyScalar(f + rough);
+    P.setXYZ(i, v.x * 1.4, v.y * 0.95, v.z * 1.15);
   }
-  g.deleteAttribute('uv');
   g.computeVertexNormals();
   return g;
 }
@@ -652,48 +709,6 @@ vec2 spine(float z, float id){ float s = clamp((.5 - z) / 1.16, 0., 1.), ph = uT
     im.instanceMatrix.needsUpdate = true;
   };
   return im;
-}
-
-/** Petals, dust, snow or rain in a box around the camera, wrapped so it never runs out. */
-export function makeDrift(kind, count, seed, box = [16, 9, 16]) {
-  const K = {
-    petals: { geo: new THREE.CircleGeometry(0.034, 12).scale(0.8, 1.2, 1), c: '#f6d3d8', v: [0.5, -0.45, 0.2], spin: 1, op: 1 },
-    dust: { geo: new THREE.CircleGeometry(0.0022, 10), c: '#fff0d4', v: [0.05, 0.02, 0.03], spin: 0, op: 0.35 },
-    snow: { geo: new THREE.CircleGeometry(0.016, 10), c: '#ffffff', v: [0.3, -0.9, 0.1], spin: 0, op: 0.9 },
-    rain: { geo: new THREE.PlaneGeometry(0.0035, 0.42), c: '#cfdcea', v: [0.5, -11, 0], spin: 0, op: 0.22 },
-  }[kind];
-  if (kind === 'petals') {
-    const P = K.geo.attributes.position;
-    for (let i = 0; i < P.count; i++) P.setZ(i, (P.getX(i) ** 2 + P.getY(i) ** 2) * 14);
-    K.geo.computeVertexNormals();
-  }
-  const r = rng(seed),
-    g = new THREE.InstancedBufferGeometry();
-  g.index = K.geo.index;
-  g.setAttribute('position', K.geo.attributes.position);
-  g.setAttribute('normal', K.geo.attributes.normal);
-  const o = new Float32Array(count * 4);
-  for (let i = 0; i < o.length; i++) o[i] = r();
-  g.setAttribute('seed', new THREE.InstancedBufferAttribute(o, 4));
-  g.instanceCount = count;
-  const m = new THREE.ShaderMaterial({
-    transparent: K.op < 1,
-    depthWrite: K.op === 1,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: U.uTime,
-      uC: { value: new THREE.Color(K.c) },
-      uV: { value: new THREE.Vector3(...K.v) },
-      uB: { value: new THREE.Vector3(...box) },
-      uL: { value: 1 },
-    },
-    vertexShader: `attribute vec4 seed; uniform float uTime; uniform vec3 uV, uB; varying float vA, vN; void main(){ vec3 p = seed.xyz * uB + uV * (.7 + .6 * seed.w) * uTime; ${kind === 'rain' ? '' : 'p.xz += vec2(sin(uTime * .7 + seed.w * 40.), cos(uTime * .6 + seed.x * 40.)) * .35;'} p = mod(p - cameraPosition, uB) - uB * .5 + cameraPosition; vec3 q = position; ${K.spin ? 'float a = uTime * (1. + seed.w) + seed.x * 40., b = uTime * 1.3 + seed.y * 40.; mat2 A = mat2(cos(a), -sin(a), sin(a), cos(a)), B = mat2(cos(b), -sin(b), sin(b), cos(b)); q.xy = A * q.xy; q.yz = B * q.yz; vN = abs((B * vec2(0., 1.)).y); vec4 v = viewMatrix * vec4(p + q * (.7 + seed.w * .6), 1.);' : kind === 'rain' ? 'vN = 1.; vec3 side = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0])); vec4 v = viewMatrix * vec4(p + side * q.x + vec3(.045, 1., 0.) * q.y, 1.);' : 'vN = 1.; vec4 v = viewMatrix * vec4(p, 1.); v.xy += q.xy * (.5 + seed.w);'} float d = -v.z; vA = ${kind === 'rain' ? 'smoothstep(1.5, 5., d)' : 'smoothstep(.4, 1.2, d)'} * smoothstep(uB.z * .5, uB.z * .3, d); gl_Position = projectionMatrix * v; }`,
-    fragmentShader: `uniform vec3 uC; uniform float uL; varying float vA, vN; void main(){ ${K.op === 1 ? 'if (vA < .5) discard;' : ''} gl_FragColor = vec4(uC * uL * (.45 + .55 * vN), ${K.op === 1 ? '1.' : `vA * ${K.op}`});\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
-  });
-  const mesh = new THREE.Mesh(g, m);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 8;
-  return mesh;
 }
 
 /** A winding river: centre line, distance to it, and where it falls. The view looks up the river from its near bank. */

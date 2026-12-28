@@ -36,7 +36,7 @@ SURFACE_ONLY = {
     "photoscan",
     "triplanar",
 }
-MOVING = {"wind", "creatures", "particles", "motionblur", "waves"}
+MOVING = {"wind", "creatures", "particles", "particlefield", "particleblur", "motionblur", "waves"}
 # Frame budgets: how many cost points of techniques run live, and hard limits worth checking against.
 BUDGET = {
     "low": {
@@ -110,6 +110,10 @@ def scenes_in(low, subject, output, light, also):
         if i not in ids and i not in refused:
             ids.append(i)
             queue += SCENE[i].get("with", [])
+    clash = {x for i in ids for x in SCENE[i].get("without", [])} - set(
+        said
+    )  # no forest in the desert, unless they asked for one
+    ids = [i for i in ids if i not in clash]
     return sorted(ids, key=lambda i: list(SCENE).index(i)), refused, said
 
 
@@ -157,6 +161,10 @@ def plan(text, subject=None, output=None, device=None):
         real = [n for n in names if n != "texture"]
         if real and real[0] == "fabric" and "interior" in real:
             real = ["interior"]  # curtains in a room: show the room
+        if len(set(real)) > 1:
+            real = [
+                n for n in real if n != "particles"
+            ]  # "particles around a bottle": show the bottle, with particles in the air
         subject = "texture" if output == "textures" else (real or names or [None])[0]
         if not subject:
             if re.search(
@@ -192,7 +200,9 @@ def plan(text, subject=None, output=None, device=None):
                 continue
             extra[k] = v
     look = {
-        "light": {"product": "studio", "interior": "day", "texture": "studio", "fabric": "studio"}.get(subject, "golden"),
+        "light": {"product": "studio", "interior": "day", "texture": "studio", "fabric": "studio", "particles": "night"}.get(
+            subject, "golden"
+        ),
         "weather": "clear",
         "age": 0.35,
         "wet": 0.0,
@@ -210,6 +220,10 @@ def plan(text, subject=None, output=None, device=None):
     for s in [subject] + also:
         use += next(e["use"] for e in WORDS["subject"] if e["id"] == s)
     use = [t for t in dict.fromkeys(use + must + add) if t not in drop]
+    if "desert" in ids and "forest" not in ids:
+        use = [t for t in use if t not in ("trees", "instancing", "erosion", "sss", "triplanar", "wind") or t in must]
+    if subject == "particles":
+        use = [t for t in use if t not in ("ao", "gi", "pbr", "fresnel", "imperfection")]  # nothing solid to light
     if output == "textures":
         use = [t for t in use if t in SURFACE_ONLY]
     if output == "image":

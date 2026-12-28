@@ -2,7 +2,8 @@
 //   ?plan=plan.json  ?tier=low|high|film  ?ss=2 (supersampling)  ?still (no animation; a script calls renderAt)
 import * as THREE from 'three';
 import { detect, TIERS, setMood, lightScene, U, FX } from './lib/core.js';
-import { SCENES, drifts, makeDrift } from './lib/scenes.js';
+import { SCENES, drifts } from './lib/scenes.js';
+import { makeDrift } from './lib/particles.js';
 import { makeFinish } from './lib/finish.js';
 
 const Q = new URLSearchParams(location.search),
@@ -31,7 +32,7 @@ const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.08, 9
 lightScene(scene, renderer, mood, T, made);
 const d = 'drift' in made ? made.drift : drifts(plan, T);
 if (d) {
-  const p = makeDrift(d[0], Math.round(d[1]), plan.seed, made.box);
+  const p = makeDrift(d[0], Math.round(d[1]), plan.seed, made.box, mood);
   p.material.uniforms.uL.value = 0.25 + Math.min(1, mood.sun * 0.3 + mood.lamps * 0.4);
   scene.add(p);
   FX.driftingBits = (on) => (p.visible = on);
@@ -61,6 +62,8 @@ addEventListener('resize', () => {
   size();
   finish?.resize();
 });
+if (made.point && !Q.has('still'))
+  addEventListener('pointermove', (e) => made.point((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, camera)); // particles part around the pointer
 if (made.turn) {
   canvas.style.cursor = 'grab';
   canvas.style.touchAction = 'pan-y';

@@ -53,13 +53,14 @@ Use this when the script cannot run, or when a word is missing: pick the closest
 
 | Words | Meaning |
 |---|---|
-| landscape, mountain, mountains, hill, hills, valley, nature, scenery, island, desert, canyon, meadow | outdoor scenery |
+| landscape, mountain, mountains, hill, hills, valley, nature, scenery, island, desert, dunes, sahara | outdoor scenery |
 | water, lake, river, ocean, sea, beach, pond, pool, waterfall, underwater, aquarium, waves | water is the main thing |
 | forest, tree, trees, flower, flowers, garden, jungle, plant, plants, blossom, sakura, rose | trees, flowers or a garden |
 | building, house, temple, castle, city, street, tower, village, town, architecture, facade, palace | a building or street seen from outside |
 | room, interior, kitchen, cafe, restaurant, bedroom, living room, office, hotel, lobby, bathroom, library | a room |
 | product, bottle, perfume, watch, phone, shoe, shoes, sneaker, sneakers, jewelry, jewellery, ring | one object, shown well |
 | fabric, cloth, silk, satin, velvet, curtain, curtains, linen, wool, denim, dress, flag | cloth or something soft |
+| particles, particle, galaxy, nebula, stardust, floating dots, glowing dots, partikel, galaksi | a page of drifting particles |
 | texture, textures, material, seamless, tileable, tile, tiles, pattern, normal map, pbr maps, surface, wall | a surface to put on other things |
 
 ## What they want to get
