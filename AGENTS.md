@@ -10,3 +10,4 @@ When changing this repository itself:
 
 - Techniques live in `assets/techniques.json`, everyday words in `assets/words.json`, and what each kind of scene needs in `assets/scenes.json`. After editing any of them, run `python scripts/plan.py --write-docs` and `python scripts/test_plan.py`.
 - After editing `assets/web/`, make a still with `scripts/capture.mjs` and look at it. Then run `scripts/effects.mjs` to see that every effect still reaches the picture.
+- `lite/` builds a small edition where each script works alone. After changing `SKILL.md`, a guide, `plan.py` or `texture.py`, run `python lite/build.py` and `python lite/test.py`; the build says which rewording no longer fits.
