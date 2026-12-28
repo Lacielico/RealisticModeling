@@ -1,7 +1,17 @@
 // Device check, light moods, sky and air. Everything else reads its settings from here.
 import * as THREE from 'three';
 
-export const U = { uTime: { value: 0 }, uWind: { value: 0.35 }, uWet: { value: 0 }, uAge: { value: 0.35 } };
+export const U = {
+  uTime: { value: 0 },
+  uWind: { value: 0.35 },
+  uWet: { value: 0 },
+  uAge: { value: 0.35 },
+  uGlow: { value: 1 },
+  uCausK: { value: 1 },
+  uShore: { value: 1 },
+};
+/** Switches for testing: FX.name(false) turns one effect off. scripts/effects.mjs uses them to prove that each one reaches the picture. */
+export const FX = {};
 
 /** Read the chip the browser really uses. A laptop with a strong card often gives the page the weak one. */
 export function detect(gl) {
@@ -106,6 +116,24 @@ export const MOODS = {
     env: 1.15,
     exposure: 0.95,
     lamps: 0.1,
+  },
+  // blue hour has its own sky: no sun disc, one warm band low where the sun went, and weak light from high up
+  bluehour: {
+    elev: 55,
+    turn: -150,
+    sunC: '#7f95d8',
+    sun: 0.22,
+    top: '#0d2258',
+    hor: '#4a69a8',
+    ground: '#141a28',
+    fogC: '#3d5486',
+    fog: 0.006,
+    cloud: 0.35,
+    env: 0.8,
+    exposure: 1.3,
+    lamps: 1,
+    disc: false,
+    band: ['#ff9455', 196],
   },
   dusk: {
     elev: 3,
@@ -235,7 +263,7 @@ const vec3 SUN = vec3(${m.dir
     .toArray()
     .map((x) => x.toFixed(5))
     .join(',')}); const vec3 SUNC = ${v3(m.sunC)}; const float SUNK = ${m.sun.toFixed(3)};
-vec3 skyBase(vec3 d){ float h = max(d.y, 0.), s = max(dot(d, SUN), 0.); vec3 c = mix(${v3(m.hor)}, ${v3(m.top)}, pow(h, .5)); return c + SUNC * SUNK * (pow(s, 6.) * .05 * (1. - h) + pow(s, 48.) * .10); }
+vec3 skyBase(vec3 d){ float h = max(d.y, 0.), s = max(dot(d, SUN), 0.); vec3 c = mix(${v3(m.hor)}, ${v3(m.top)}, pow(h, .5)); ${m.band ? `{ float w = max(0., .5 + .5 * dot(normalize(d.xz + 1e-5), vec2(${Math.sin((m.band[1] * Math.PI) / 180).toFixed(4)}, ${Math.cos((m.band[1] * Math.PI) / 180).toFixed(4)}))); c = mix(c, ${v3(m.band[0])} * .95, exp(-h * 9.) * w * w * w * w * .85); }` : ''} return c + SUNC * SUNK * (pow(s, 6.) * .05 * (1. - h) + pow(s, 48.) * .10); }
 // Aerial perspective: haze thins with height and turns warm toward the sun.
 vec3 air(vec3 c, vec3 cam, vec3 p){ vec3 v = p - cam; float d = length(v); v /= max(d, 1e-3); const float H = .045; float y = v.y * d * H, f = ${m.fog.toFixed(6)} * d * exp(-max(cam.y, 0.) * H) * (abs(y) > 1e-3 ? (1. - exp(-y)) / y : 1.); return mix(c, ${v3(m.fogC)} + SUNC * SUNK * .07 * pow(max(dot(v, SUN), 0.), 6.), 1. - exp(-f)); }`;
   m.noise = `#define OCT ${TIERS[tier].octaves}\n${NOISE}`;
@@ -262,7 +290,7 @@ export function lightScene(scene, renderer, mood, T, { reach = 30, center = [0, 
     uniforms: { uNoise: U.uNoise },
     vertexShader:
       'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD;\n${mood.glsl}\nvoid main(){ vec3 d = normalize(vD); vec3 c = skyColor(d); c += SUNC * SUNK * ${mood.sun > 0.6 ? '6.' : '3.'} * smoothstep(.99985, .99995, dot(d, SUN)); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
+    fragmentShader: `varying vec3 vD;\n${mood.glsl}\nvoid main(){ vec3 d = normalize(vD); vec3 c = skyColor(d); c += SUNC * SUNK * ${mood.disc === false ? '0.' : mood.sun > 0.6 ? '6.' : '3.'} * smoothstep(.99985, .99995, dot(d, SUN)); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
   sky.frustumCulled = false;

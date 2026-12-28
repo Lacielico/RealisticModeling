@@ -151,7 +151,11 @@ export function erode(
 }
 
 /** A valley with a lake in the middle and hills around it. Returns the mesh, a height lookup and a height map for the water. */
-export function makeLand(seed, T, { size = 320, lake = 34, hills = 46, level = 0, snow = false, caustics = true, dry = false } = {}) {
+export function makeLand(
+  seed,
+  T,
+  { size = 320, lake = 34, hills = 46, level = 0, snow = false, caustics = true, dry = false, river = null } = {},
+) {
   const n = T.grid,
     N = noise2(seed),
     cell = size / (n - 1),
@@ -162,14 +166,20 @@ export function makeLand(seed, T, { size = 320, lake = 34, hills = 46, level = 0
       const x = (i / (n - 1) - 0.5) * size,
         z = (j / (n - 1) - 0.5) * size,
         wob = N.fbm(x * 0.018, z * 0.018, 4),
-        r = Math.hypot(x * 0.72, z + 14) / lake + wob * 0.75,
+        cd = river ? river.dist(x, z) : 0,
+        r = river ? cd / 8.2 + wob * 0.25 : Math.hypot(x * 0.72, z + 14) / lake + wob * 0.75,
         far = step(lake * 1.35, size * 0.46, Math.hypot(x * 0.85, z + 6)) * mix(1, 0.35, step(10, 70, z));
       h[j * n + i] =
-        ((dry ? 1.9 + N.fbm(x * 0.035 + 9, z * 0.035) * 2.4 : mix(-3.4, 1.3, step(0.62, 1.12, r))) +
+        ((dry ? 1.9 + N.fbm(x * 0.035 + 9, z * 0.035) * 2.4 : mix(river ? -1.5 : -3.4, 1.3, step(river ? 0.4 : 0.62, 1.12, r))) +
           step(1, 1.8, r) * (N.fbm(x * 0.03, z * 0.03) * 2.6 + 0.6) +
-          far * (N.ridge(x * 0.0085 + 3, z * 0.0085) * hills + 2)) /
+          (river?.fall
+            ? river.fall.y *
+              step(river.fall.z, river.fall.z - 1.6, z + N.fbm(x * 0.14, 3) * 3 * step(4, 12, cd)) *
+              mix(1, 0.75, step(0.9, 0.3, r))
+            : 0) +
+          far * (river ? step(10, 40, cd) : 1) * (N.ridge(x * 0.0085 + 3, z * 0.0085) * hills + 2)) /
         cell;
-      bed[j * n + i] = dry ? step(18, 60, Math.hypot(x, z - 20)) : step(1.2, 2.0, r);
+      bed[j * n + i] = dry ? step(18, 60, Math.hypot(x, z - 20)) : river ? step(12, 34, cd) : step(1.2, 2.0, r);
     }
   const before = h.slice();
   if (T.drops) erode(h, n, T.drops, seed + 1);
@@ -585,15 +595,24 @@ export function makeFish(count, seed, { center = [0, 0], spread = 5, depth = [-0
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, side: THREE.DoubleSide }),
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, envMapIntensity: 0.4, side: THREE.DoubleSide }),
     r = rng(seed);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.uTime;
+    // spine modeling: bend along a centre curve and turn every slice with its slope, stronger toward the tail
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform float uTime;
+vec2 spine(float z, float id){ float s = clamp((.5 - z) / 1.16, 0., 1.), ph = uTime * (3.6 + fract(id * .37) * 1.4) - s * 5.2 + id * 1.7, am = .012 + .115 * s * s; return vec2(am * sin(ph), -(.23 * s * sin(ph) - 5.2 * am * cos(ph)) / 1.16); } // offset, slope`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\n vec2 sp = spine(position.z, float(gl_InstanceID)); float sq = inversesqrt(1. + sp.y * sp.y); objectNormal = vec3((objectNormal.x + objectNormal.z * sp.y) * sq, objectNormal.y, (objectNormal.z - objectNormal.x * sp.y) * sq);',
+      )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n float k = .5 - position.z; transformed.x += sin(k * 5.5 - uTime * 5.5 + float(gl_InstanceID) * 2.1) * .075 * k * k;',
+        '#include <begin_vertex>\n transformed = vec3(sp.x + position.x * sq, position.y, position.z - position.x * sp.y * sq);',
       );
   };
   const im = new THREE.InstancedMesh(g, m, count),
@@ -619,6 +638,7 @@ export function makeFish(count, seed, { center = [0, 0], spread = 5, depth = [-0
       center[1] + s.z + Math.sin(q) * s.rz,
     ];
   };
+  im.userData.at = (i, t) => path(S[i % count], t);
   im.userData.update = (t) => {
     S.forEach((s, i) => {
       const p = path(s, t),
@@ -674,4 +694,35 @@ export function makeDrift(kind, count, seed, box = [16, 9, 16]) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 8;
   return mesh;
+}
+
+/** A winding river: centre line, distance to it, and where it falls. The view looks up the river from its near bank. */
+export function makeRiver(withFall) {
+  const c = new THREE.CatmullRomCurve3(
+      [
+        [-14, -170],
+        [5, -105],
+        [-7, -62],
+        [0, -30],
+        [0.5, -16],
+        [4, -4],
+        [18, 7],
+        [44, 11],
+        [80, 6],
+        [170, 12],
+      ].map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    ).getPoints(260),
+    dist = (x, z) => {
+      let m = 1e9;
+      for (let i = 1; i < c.length; i++) {
+        const a = c[i - 1],
+          b = c[i],
+          ux = b.x - a.x,
+          uz = b.z - a.z,
+          k = clamp(((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz), 0, 1);
+        m = Math.min(m, Math.hypot(x - a.x - ux * k, z - a.z - uz * k));
+      }
+      return m;
+    };
+  return { dist, fall: withFall ? { x: 0.4, y: 6.2, z: -24, half: 3, reach: 2.2 } : null };
 }

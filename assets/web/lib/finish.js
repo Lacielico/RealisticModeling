@@ -7,7 +7,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { U } from './core.js';
+import { U, FX } from './core.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const BEAMS = {
@@ -26,13 +26,16 @@ const LAST = {
     uSharp: { value: 0.18 },
     uGrain: { value: 0.007 },
     uExact: { value: 0 },
+    uPull: { value: 0 },
   },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse; uniform vec2 uPx; uniform float uTime, uContrast, uSharp, uGrain, uExact; varying vec2 vUv;
+uniform sampler2D tDiffuse; uniform vec2 uPx; uniform float uTime, uContrast, uSharp, uGrain, uExact, uPull; varying vec2 vUv;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb, b = vec3(0.); for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708 + .78; b += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * uPx).rgb; } c += clamp((c - b * .25) * uSharp, -.05, .05);
   if (uExact < .5) { float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(c, c * c * (3. - 2. * c), uContrast * .85); c = max(vec3(0.), mix(vec3(l), c, 1.22)); c *= mix(vec3(.985, 1., 1.03), vec3(1.025, 1.004, .965), smoothstep(.15, .75, l)); }
+  // complementary colour: lean every colour a little toward one axis, dusty blue against gold. Past about 20 % greens and pinks turn muddy.
+  if (uPull > 0.) { float l = dot(c, vec3(.2126, .7152, .0722)); vec3 k = c - l, ax = normalize(vec3(.62, .10, -.78)); c = max(vec3(0.), l + mix(k, ax * dot(k, ax) * 1.12, uPull) + ax * uPull * .10 * (smoothstep(.25, .85, l) - .45 * smoothstep(.45, .0, l)) * l); }
   vec2 v = vUv - .5; c *= 1. - dot(v, v) * (uExact < .5 ? .42 : .10);
   float g = h(gl_FragCoord.xy + fract(uTime) * 517.) + h(gl_FragCoord.yx + fract(uTime) * 311. + 9.) - 1.; c += g * (uGrain + 1. / 255.); gl_FragColor = vec4(c, 1.); }`,
 };
@@ -49,7 +52,16 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
     const ao = new GTAOPass(scene, camera, size.x, size.y);
     ao.updateGtaoMaterial({ radius: focus.ao ?? 0.5, distanceExponent: 1, thickness: 1, scale: 1.1, samples: 16 });
     ao.blendIntensity = 0.85;
+    // this pass draws everything with a plain material, so mist and simulated cloth would appear at their unmoved place: leave them out
+    const hide = ao.overrideVisibility.bind(ao);
+    ao.overrideVisibility = () => {
+      hide();
+      scene.traverse((o) => {
+        if (o.userData.noAO || (o.isMesh && !o.isReflector && o.material.depthWrite === false)) o.visible = false;
+      });
+    };
     comp.addPass(ao);
+    FX.softCorners = (on) => (ao.enabled = on);
   }
   let beams;
   if (use.has('volumetric') && mood.sun > 0.6 && focus.dome !== false) {
@@ -57,6 +69,7 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
     beams.uniforms.uC.value.set(mood.sunC);
     beams.uniforms.uK.value = 0.9;
     comp.addPass(beams);
+    FX.sunbeams = (on) => (beams.enabled = on);
   }
   let dof;
   if (use.has('dof') && focus.dof) {
@@ -68,6 +81,10 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
   const last = new ShaderPass(LAST);
   last.uniforms.uContrast.value = plan.look.contrast;
   last.uniforms.uExact.value = plan.look.exactColour ? 1 : 0;
+  if (use.has('complementary')) {
+    FX.complementary = (on) => (last.uniforms.uPull.value = on ? 0.15 : 0);
+    FX.complementary(true);
+  }
   last.uniforms.uSharp.value = plan.look.sharp ? 0.3 : 0.18;
   last.uniforms.uPx.value.set(1 / size.x, 1 / size.y);
   comp.addPass(last);

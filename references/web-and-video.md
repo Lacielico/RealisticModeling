@@ -34,8 +34,10 @@ For film that follows scrolling, put a key frame every few frames (`-g 6`), or u
 Render the film from the same camera, and draw the live part with the same light and tone mapping. Compare both in one screenshot: people notice a colour mismatch at once.
 
 ## What the starter does and does not do
-It does: eroded land, grown trees, grammar buildings, instanced grass and rocks, 3D-pattern materials with wear and wetness, sky light, VSM shadows, GTAO, screen-space sunbeams, mirrored water with depth colour, caustics, puddles with rain rings, wind, fish, petals, snow and rain, cloth, bloom, AgX or Neutral tone mapping, grade and grain. On weak devices it leaves out the full-screen effects.
+It does: eroded land, grown trees, grammar buildings, instanced grass and rocks, 3D-pattern materials with wear and wetness, sky light, VSM shadows, GTAO, screen-space sunbeams, mirrored water with depth colour, bending (strong cards), caustics, simulated ripples, a solved river current, a waterfall with spray and mist, a floating boat, drifting leaves, wet shores, puddles with rain rings, wind, fish that bend along a spine, simulated curtains, blue hour, a complementary grade, petals, snow and rain, cloth, bloom, AgX or Neutral tone mapping, grade and grain. On weak devices it leaves out the full-screen effects.
 
-It does not: true refraction (the bed shows through without bending), PCSS shadows, path tracing, marched volumetric light, FFT waves, parallax, hex tiling, decals, temporal anti-aliasing, motion blur or wave function collapse. The plan may still suggest them. Add the ones the picture needs, or make that part in Blender. Many never come up.
+It does not: open sea with breaking waves, paper or stationery models, PCSS shadows, path tracing, marched volumetric light, FFT waves, parallax, hex tiling, decals, temporal anti-aliasing, motion blur or wave function collapse. The plan may still suggest them. `lib/life.js` holds the physics: `swell`, `afloat`, `Ripples`, `solveFlow`, `makeFloaters`, `makeSpray`, `hangCloth`, `makeBoat`. Each works on its own in any Three.js project.
+
+Add the ones the picture needs, or make that part in Blender. Many never come up.
 
 Sources: [three.js manual](https://threejs.org/manual/), [forest impostors](https://discourse.threejs.org/t/a-forest-of-octahedral-impostors/85735).

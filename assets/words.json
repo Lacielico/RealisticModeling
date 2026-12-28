@@ -1,6 +1,5 @@
-{
-"_about": "Everyday words -> what to do. 'say' = phrases a person might type (whole words, longest match wins). 'set' = plan values, 'add'/'drop' = technique ids from techniques.json. Add phrases freely, in any language, then run: python scripts/plan.py --write-docs",
-"subject": [
+{"_about":"Everyday words -> what to do. 'say' = phrases a person might type (whole words, longest match wins). 'set' = plan values, 'add'/'drop' = technique ids from techniques.json. Add phrases freely, in any language, then run: python scripts/plan.py --write-docs",
+"subject":[
  {"id":"landscape","means":"outdoor scenery","say":["landscape","mountain","mountains","hill","hills","valley","nature","scenery","island","desert","canyon","meadow","field","countryside","terrain","gunung","pemandangan","alam","bukit"],"use":["erosion","instancing","trees","triplanar","hextile","aerial","golden","wind","volumetric","particles","lod"]},
  {"id":"water","means":"water is the main thing","say":["water","lake","river","ocean","sea","beach","pond","pool","waterfall","underwater","aquarium","waves","shore","air terjun","danau","sungai","laut","pantai","kolam"],"use":["water","waves","caustics","wetness","aerial","golden","particles"]},
  {"id":"plants","means":"trees, flowers or a garden","say":["forest","tree","trees","flower","flowers","garden","jungle","plant","plants","blossom","sakura","rose","roses","leaves","grass","bunga","pohon","hutan","taman","rumput"],"use":["trees","instancing","sss","wind","sheen","golden","particles","dof","contact"]},
@@ -10,18 +9,18 @@
  {"id":"fabric","means":"cloth or something soft","say":["fabric","cloth","silk","satin","velvet","curtain","curtains","linen","wool","denim","dress","flag","blanket","kain","sutra","beludru","gorden"],"use":["sheen","anisotropy","wind","detailnormal","sss","contact"]},
  {"id":"texture","means":"a surface to put on other things","say":["texture","textures","material","seamless","tileable","tile","tiles","pattern","normal map","pbr maps","surface","wall","floor","brick","bricks","stone wall","cobblestone","concrete","marble","rust","leather","wood","wood grain","planks","metal","plaster","asphalt","gravel","sand","moss","tekstur","dinding","lantai","batu","kayu","marmer"],"use":["edgewear","hextile","detailnormal"]}
 ],
-"output": [
+"output":[
  {"id":"video","means":"a video file","say":["video","film","movie","clip","reel","reels","tiktok","mp4","animation","trailer","commercial","ad","youtube","intro video","short"]},
  {"id":"background","means":"a quiet looping picture behind text","say":["background","backdrop","wallpaper","hero section","behind the text","behind my text","header","banner","screensaver","latar","latar belakang"]},
  {"id":"image","means":"one still picture","say":["image","picture","photo","render","still","poster","shot","screenshot","thumbnail","cover","gambar","foto"]},
  {"id":"textures","means":"a set of image files for a surface","say":["seamless","tileable","texture","textures","normal map","pbr maps","texture set","texture pack","tekstur"]},
  {"id":"web","means":"a live 3D page people can move in","say":["website","web","webpage","page","site","landing page","interactive","browser","three.js","threejs","webgl","react","online","game","situs","halaman"]}
 ],
-"device": [
+"device":[
  {"id":"low","means":"phones and ordinary laptops","say":["phone","phones","mobile","old laptop","cheap laptop","slow","slow computer","laggy","lag","everyone","guests","customers","visitors","tablet","ipad","hp","lemot","patah patah"]},
  {"id":"high","means":"a computer with a strong graphics card","say":["gaming pc","my pc only","rtx","strong computer","kiosk","desktop only","workstation","unreal","unity"]}
 ],
-"feel": [
+"feel":[
  {"means":"looks fake: fix light, flaws and colour before adding detail","say":["not so fake","less fake","looks fake","look fake","fake","looks like a game","looks cgi","looks cg","more real","more realistic","realistic","real","lifelike","like real life","photorealistic","like a photo","nyata","realistis","asli"],"add":["imperfection","gi","ao","contact","edgewear","tonemap"]},
  {"means":"plastic look: vary roughness, add light passing through","say":["plastic","looks plastic","like plastic","toy like","less plastic","plastik"],"add":["imperfection","sss","detailnormal"],"set":{"shine":0.35}},
  {"means":"sharp and high resolution","say":["hd","4k","8k","high resolution","low resolution","low res","sharp","sharper","crisp","blurry","pixelated","clearer","jernih","tajam","buram"],"add":["taa","detailnormal","specaa"],"set":{"sharp":true}},
@@ -32,7 +31,8 @@
  {"means":"warm low evening sun","say":["sunset","golden hour","golden","warm light","late afternoon","warm","sunrise","dawn","morning","early","pagi","senja","sore","matahari terbenam","hangat"],"add":["golden","aerial","volumetric"],"set":{"light":"golden"}},
  {"means":"small warm lights in a dim place","say":["cozy","cosy","homey","candle","candles","candlelit","fireplace","intimate","nyaman"],"add":["lantern","volumetric","sss"],"set":{"light":"cozy"}},
  {"means":"night with pools of light","say":["night","midnight","dark","moonlight","at night","malam","gelap"],"add":["lantern"],"set":{"light":"night"}},
- {"means":"blue hour, just after sunset","say":["evening","dusk","blue hour","twilight","petang"],"add":["lantern","aerial"],"set":{"light":"dusk"}},
+ {"means":"evening, lamps just on","say":["evening","dusk","petang"],"add":["lantern","aerial"],"set":{"light":"dusk"}},
+ {"means":"blue hour, the deep blue quarter hour after sunset","say":["blue hour","twilight","after sunset","just after sunset","nightfall","jam biru","magrib"],"add":["bluehour","lantern","aerial","complementary"],"set":{"light":"bluehour"}},
  {"means":"glowing signs on wet ground","say":["neon","cyberpunk"],"add":["lantern","wetness","volumetric"],"set":{"light":"night","wet":0.7}},
  {"means":"soft shadowless light","say":["cloudy","overcast","soft light","soft shadows","gentle light","mendung"],"add":["softshadow"],"set":{"light":"overcast"}},
  {"means":"clear midday sun","say":["sunny","bright","daylight","noon","summer","fresh","cerah","siang"],"set":{"light":"day"}},
@@ -57,6 +57,9 @@
  {"means":"looks flat: add shadow, air and stronger light direction","say":["flat","looks flat","boring","dull","no depth","datar"],"add":["ao","softshadow","contact","aerial","volumetric"],"set":{"contrast":0.6}},
  {"means":"things seem to float","say":["floating","floats","not touching the ground","hovering","melayang"],"add":["contact","ao"]},
  {"means":"repeats too obviously","say":["repeating","repetitive","same pattern","looks tiled","visible tiles","berulang"],"add":["hextile","decals"]},
- {"means":"soap-bubble or pearl colours","say":["pearl","iridescent","holographic","bubble","bubbles","rainbow shine","mutiara","gelembung"],"add":["thinfilm"]}
+ {"means":"soap-bubble or pearl colours","say":["pearl","iridescent","holographic","bubble","bubbles","rainbow shine","mutiara","gelembung"],"add":["thinfilm"]},
+ {"means":"colours that match each other","say":["colours clash","colors clash","colours match","colors match","matching colours","matching colors","colour harmony","color harmony","complementary colours","complementary colors","complementary","teal and orange","blue and gold","warna serasi"],"add":["complementary"]},
+ {"means":"cloth that swings","say":["curtain blowing","curtains blowing","cloth simulation","flowing fabric","billowing","fluttering","berkibar"],"add":["clothsim"]},
+ {"means":"rings and splashes on water","say":["ripples","ripple","water rings","splash","splashes","splashing","riak","cipratan"],"add":["ripplesim"]}
 ]
 }

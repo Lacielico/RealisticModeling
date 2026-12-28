@@ -8,5 +8,5 @@ This repository is one skill, written in plain Markdown with ordinary Python and
 
 When changing this repository itself:
 
-- Techniques live in `assets/techniques.json`, everyday words in `assets/words.json`. After editing either, run `python scripts/plan.py --write-docs` and `python scripts/test_plan.py`.
-- After editing `assets/web/`, make a still with `scripts/capture.mjs` and look at it.
+- Techniques live in `assets/techniques.json`, everyday words in `assets/words.json`, and what each kind of scene needs in `assets/scenes.json`. After editing any of them, run `python scripts/plan.py --write-docs` and `python scripts/test_plan.py`.
+- After editing `assets/web/`, make a still with `scripts/capture.mjs` and look at it. Then run `scripts/effects.mjs` to see that every effect still reaches the picture.

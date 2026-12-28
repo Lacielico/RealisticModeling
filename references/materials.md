@@ -40,4 +40,7 @@ From photos or scans: remove the light that is baked in first, or the object kee
 
 To hide repetition on large areas: hex tiling, a large soft colour change, decals, or the 3D patterns above. Parallax gives bricks depth up close, but the outline stays flat. Use real geometry in film.
 
+## Stretched shine
+Silk, satin, velvet, brushed metal and hair do not have round highlights. The highlight is a band across the threads or brush lines. Set `anisotropy` 0.4 to 0.8 and turn it with `anisotropyRotation`, or with tangents that follow the cloth. When cloth moves, move the tangents too. Round discs, such as pan bottoms and records, need the direction to run around the centre.
+
 Sources: [Filament](https://google.github.io/filament/Filament.html), [Disney principled notes](https://media.disneyanimation.com/uploads/production/publication_asset/48/asset/s2012_pbs_disney_brdf_notes_v3.pdf), [hex tiling, Mikkelsen](https://jcgt.org/published/0011/03/05/), [wet surfaces, Lagarde](https://seblagarde.wordpress.com/2013/04/14/water-drop-3b-physically-based-wet-surfaces/), [thin film, Belcour and Barla](https://belcour.github.io/blog/research/publication/2017/05/01/brdf-thin-film.html), [reaction-diffusion, Karl Sims](https://karlsims.com/rd.html), [specular anti-aliasing](https://www.jcgt.org/published/0010/02/02/).

@@ -15,7 +15,7 @@ Run this first, with the person's own words. It needs only Python.
 python scripts/plan.py "a cozy rainy cafe background for my site, must run on phones" --json plan.json
 ```
 
-It prints what it understood, how to make it, the techniques with settings, and the limits for the device. Read the "What I understood" part critically: you know the conversation, the script only knows words. Correct a wrong guess with `--subject`, `--output` or `--device`. If Python is missing, use `references/plain-words.md` and `references/techniques.md` by hand. For other languages, translate the request to English first (common Indonesian words already work).
+It prints what it understood, how to make it, the techniques with settings, the limits for the device, and which effects must be visible for this kind of scene. A river, for example, always gets reflection, bending, ripples, a wet shore, a current and floating things. Read the "What I understood" part critically: you know the conversation, the script only knows words. If the scene will hold things nobody named, such as a lamp by the lake, add their lists from `references/scenes.md`. Correct a wrong guess with `--subject`, `--output` or `--device`. If Python is missing, use `references/plain-words.md` and `references/techniques.md` by hand. For other languages, translate the request to English first (common Indonesian words already work).
 
 Then tell the person in one or two plain sentences what you will make, for example: "I'll make a quiet looping video of a warm cafe with rain on the window, so it runs smoothly on phones." Leave out technique names unless they use them first. Ask only when the answer changes the result a lot and cannot be guessed, and ask at most one question.
 
@@ -35,7 +35,7 @@ This choice matters more than any single effect: a rich scene that stutters feel
 ## 3. Build
 
 - **In an existing project or another engine**: keep its tools. Use the plan's techniques and settings, and read the guides it names.
-- **From nothing, for the web**: copy `assets/web/` into the project, run `npm install` there, put `plan.json` beside `index.html`, and serve the folder. It already builds landscape, lake, pond, plants, building, room, product and cloth scenes from the plan. Treat these as a tested starting point: change `lib/scenes.js` until it shows what the person asked for, not a stock scene. A product can load the person's own model: add `"model": "file.glb"` to the plan.
+- **From nothing, for the web**: copy `assets/web/` into the project, run `npm install` there, put `plan.json` beside `index.html`, and serve the folder. It already builds landscape, lake, pond, river, waterfall, boat, plants, building, room, product and cloth scenes from the plan. Treat these as a tested starting point: change `lib/scenes.js` until it shows what the person asked for, not a stock scene. A product can load the person's own model: add `"model": "file.glb"` to the plan.
 - **A texture**: `python scripts/texture.py "old mossy stone wall" --out out/wall`
 
 Work in this order, because each step hides or exposes faults in the next: shapes and scale, light, materials with flaws, contact with the ground, air, movement, then the film finish. Most scenes that look fake have a light or material problem, and more detail does not fix that.
@@ -44,11 +44,12 @@ Read only the guides the plan points to:
 
 | Guide | For |
 |---|---|
+| `references/scenes.md` | what each kind of scene needs, and what it looks like when an effect is missing |
 | `references/shapes.md` | terrain, trees, buildings, repeated parts |
 | `references/materials.md` | surfaces, wear, wetness, cloth, textures |
-| `references/light.md` | sun, night, lamps, shadows, mist |
-| `references/water.md` | lakes, ponds, sea, puddles |
-| `references/motion.md` | wind, fish, petals, rain, loops |
+| `references/light.md` | sun, blue hour, night, lamps, shadows, mist, light through leaves |
+| `references/water.md` | lakes, rivers, waterfalls, sea, puddles, ripples, floating, spray |
+| `references/motion.md` | wind, cloth, fish, stems, petals, rain, loops |
 | `references/finish.md` | colour, sharpness, camera, film look |
 | `references/web-and-video.md` | speed, phones, rendering and playing video, what the starter does not do |
 
@@ -59,6 +60,7 @@ Looking is the step that makes it real. Do not judge from code or from a small t
 ```
 node scripts/capture.mjs <folder or address> out --times 0,3        full-size stills, errors, triangle count
 node scripts/capture.mjs <folder or address> out --fps --gpu low    speed on the weak graphics chip (add --mobile for a phone view)
+node scripts/effects.mjs <folder or address> out                    switches each effect off and on: does it really show?
 node scripts/film.mjs <folder or address> out --seconds 8 --loop    looping video, H.264 and AV1, plus a first picture
 python scripts/check_image.py look out/shot-0.png                   too dark, burnt out, flat, soft
 python scripts/check_image.py compare out/still.png out/film.mp4    did the video change the colours?
@@ -74,6 +76,8 @@ Open every still at full size and ask:
 3. Is any surface perfectly even, or repeating?
 4. Is it sharp where the eye goes, with no shimmering, blocks or stairs?
 5. Would the text on top still be readable?
+
+Then run `effects.mjs`. An effect can be in the code and still not reach the picture. It first draws one moment twice, which must differ by 0 %, then counts the pixels each effect changes, inside the water area for water. In another project, give the page `window.renderAt(seconds)` and `window.effects = { ripples: (on) => ... }`.
 
 Fix the worst fault, capture again, and repeat until nothing stands out. Check at the size the person really uses, and also narrow like a phone, because placement and even the shoreline can change.
 

@@ -15,10 +15,11 @@ Use this when the script cannot run, or when a word is missing: pick the closest
 | wet, look wet, rainy, rain, after rain, puddle, puddles | wet surfaces | Wetness and puddles, Drifting particles |
 | old, worn, aged, vintage, weathered, antique, used | old and used | Curvature and edge wear, Decals |
 | new, clean, brand new, modern, minimal, minimalist, spotless | new and clean, but not perfect | drop Curvature and edge wear, drop Decals |
-| sunset, golden hour, golden, warm light, late afternoon, warm, sunrise | warm low evening sun | Golden hour and other light moods, Aerial perspective, Volumetric light |
+| sunset, golden hour, golden, warm light, late afternoon, warm, sunrise | warm low evening sun | Light mood (golden hour, day, night), Aerial perspective, Volumetric light |
 | cozy, cosy, homey, candle, candles, candlelit, fireplace | small warm lights in a dim place | Lantern light, Volumetric light, Subsurface scattering and translucency |
 | night, midnight, dark, moonlight, at night, malam, gelap | night with pools of light | Lantern light |
-| evening, dusk, blue hour, twilight, petang | blue hour, just after sunset | Lantern light, Aerial perspective |
+| evening, dusk, petang | evening, lamps just on | Lantern light, Aerial perspective |
+| blue hour, twilight, after sunset, just after sunset, nightfall, jam biru, magrib | blue hour, the deep blue quarter hour after sunset | Blue hour, Lantern light, Aerial perspective, Complementary colour |
 | neon, cyberpunk | glowing signs on wet ground | Lantern light, Wetness and puddles, Volumetric light |
 | cloudy, overcast, soft light, soft shadows, gentle light, mendung | soft shadowless light | Soft shadows (PCSS) |
 | sunny, bright, daylight, noon, summer, fresh, cerah | clear midday sun | (light only) |
@@ -44,6 +45,9 @@ Use this when the script cannot run, or when a word is missing: pick the closest
 | floating, floats, not touching the ground, hovering, melayang | things seem to float | Contact shadows, Ambient occlusion |
 | repeating, repetitive, same pattern, looks tiled, visible tiles, berulang | repeats too obviously | Stochastic / hex tiling, Decals |
 | pearl, iridescent, holographic, bubble, bubbles, rainbow shine, mutiara | soap-bubble or pearl colours | Thin-film iridescence |
+| colours clash, colors clash, colours match, colors match, matching colours, matching colors, colour harmony | colours that match each other | Complementary colour |
+| curtain blowing, curtains blowing, cloth simulation, flowing fabric, billowing, fluttering, berkibar | cloth that swings | Cloth simulation |
+| ripples, ripple, water rings, splash, splashes, splashing, riak | rings and splashes on water | Ripple simulation |
 
 ## What is being made
 

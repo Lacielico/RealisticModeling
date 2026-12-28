@@ -1,7 +1,7 @@
 // Reads plan.json (made by scripts/plan.py --json), builds the matching scene and picks quality for the chip that really runs it.
 //   ?plan=plan.json  ?tier=low|high|film  ?ss=2 (supersampling)  ?still (no animation; a script calls renderAt)
 import * as THREE from 'three';
-import { detect, TIERS, setMood, lightScene, U } from './lib/core.js';
+import { detect, TIERS, setMood, lightScene, U, FX } from './lib/core.js';
 import { SCENES, drifts, makeDrift } from './lib/scenes.js';
 import { makeFinish } from './lib/finish.js';
 
@@ -22,18 +22,21 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = tier === 'low' ? THREE.PCFSoftShadowMap : THREE.VSMShadowMap;
 renderer.toneMapping = plan.look.exactColour ? THREE.NeutralToneMapping : THREE.AgXToneMapping;
 
+U.live = !Q.has('still');
 const mood = setMood(plan.look, tier),
   scene = new THREE.Scene();
 renderer.toneMappingExposure = mood.exposure * (plan.look.exactColour ? 0.95 : 1.12);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.08, 900),
-  made = await SCENES[plan.subject](scene, plan, mood, T);
+  made = await SCENES[plan.subject](scene, plan, mood, T, renderer);
 lightScene(scene, renderer, mood, T, made);
 const d = 'drift' in made ? made.drift : drifts(plan, T);
 if (d) {
   const p = makeDrift(d[0], Math.round(d[1]), plan.seed, made.box);
   p.material.uniforms.uL.value = 0.25 + Math.min(1, mood.sun * 0.3 + mood.lamps * 0.4);
   scene.add(p);
+  FX.driftingBits = (on) => (p.visible = on);
 }
+window.effects = FX;
 const size = () => {
   const a = innerWidth / innerHeight;
   camera.aspect = a;
@@ -76,7 +79,15 @@ function count() {
   return { triangles, calls };
 }
 renderAt(0);
-window.realInfo = { ...found, tier, subject: plan.subject, ...count(), size: [canvas.width, canvas.height] };
+window.realInfo = {
+  ...found,
+  tier,
+  subject: plan.subject,
+  ...count(),
+  size: [canvas.width, canvas.height],
+  effects: Object.keys(FX),
+  ...scene.userData,
+};
 window.realReady = true;
 if (!Q.has('still')) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

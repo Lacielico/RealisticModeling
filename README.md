@@ -8,11 +8,16 @@ You describe what you want in everyday words. The skill works out the light, mat
 
 *Every picture above is drawn by the code in this repository, each from one sentence.*
 
+![A river with a waterfall and a rowing boat, a lake at blue hour, and curtains moving in a room](docs/water.jpg)
+
+*Say "river" and the whole set comes along: reflection, bent light, ripples, current, foam, spray, wet banks and a boat that floats.*
+
 ## Try saying
 
 - "a cozy cafe background for my website, raining outside, most people use phones"
 - "short video of an old temple at night with lanterns"
 - "show my coffee mug on a white background, people can turn it"
+- "a rowing boat on a calm lake at blue hour"
 - "seamless old brick wall texture, a bit mossy"
 - "my scene looks fake and plastic, please fix it"
 
@@ -52,6 +57,8 @@ Tool documentation: [Codex](https://developers.openai.com/codex/skills), [Cursor
 ### What was tested
 
 - The installer: all folder layouts above, on Windows.
+- The effects: `effects.mjs` on the river, lake and curtain scenes. The same moment drawn twice differs by 0 %. In the river scene with a strong card, reflection changes 92 % of the water, the current 43 %, ripples 27 %, spray 22 % and fish 6 %.
+- The river scene ran at 51 frames a second on one laptop's built-in Intel graphics, in the light version. The time each single effect costs was not measured.
 - Claude Code: the skill was built and its scripts and scenes were run there.
 - Codex 0.147: it lists the skill and picks it by itself for an everyday request. A full build in Codex has not been tested.
 - Cursor, Gemini CLI, GitHub Copilot and `npx skills`: set up from their documentation, not run.
@@ -87,15 +94,15 @@ node scripts/film.mjs assets/web out --seconds 8 --loop
 | `SKILL.md` | the steps an AI tool follows |
 | `scripts/plan.py` | turns everyday words into a plan |
 | `scripts/texture.py` | seamless texture sets, 12 materials |
-| `scripts/capture.mjs`, `film.mjs`, `check_image.py` | stills, speed, video, and checks |
-| `assets/web/` | Three.js starter: landscape, water, plants, building, room, product, cloth |
-| `references/` | short guides with sources, [all 46 techniques](references/techniques.md), [the word list](references/plain-words.md) |
+| `scripts/capture.mjs`, `effects.mjs`, `film.mjs`, `check_image.py` | stills, speed, on/off check of every effect, video, and checks |
+| `assets/web/` | Three.js starter: landscape, lake, river, waterfall, boat, plants, building, room, product, cloth |
+| `references/` | short guides with sources, [all 54 techniques](references/techniques.md), [what each scene needs](references/scenes.md), [the word list](references/plain-words.md) |
 | `evals/` | example requests for testing the skill |
 
 ## Limits
 
 - The starter scenes are a base to build on. They cover common subjects, not people or animals other than fish.
-- It guides techniques such as path tracing, true refraction and FFT oceans, but the starter does not contain them. See the end of [web-and-video.md](references/web-and-video.md).
+- It guides techniques such as path tracing and FFT oceans, but the starter does not contain them. See the end of [web-and-video.md](references/web-and-video.md).
 - Live scenes on weak laptops run in a lighter version. For the best look everywhere, use a video.
 
 ## Credits

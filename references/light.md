@@ -34,4 +34,14 @@ The starter's values are in `assets/web/lib/core.js` (`MOODS`).
 - Fog takes the sky colour in that direction, warmer toward the sun, and thinner with height.
 - Sunbeams need something that blocks the sun, and they should be barely noticed. In film, march through the shadow map. On weak devices use a few soft sprites.
 
-Sources: [fog, Inigo Quilez](https://iquilezles.org/articles/fog/), [GTAO](https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf), [PCSS, NVIDIA](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf), [contact shadows, Bend Studio](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/), [light shafts, GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process), [translucency, GDC](https://gdcvault.com/play/1014538/Approximating-Translucency-for-a-Fast), [sky model](https://diglib.eg.org/handle/10.1111/cgf14050).
+## Blue hour
+Not a dark sunset and not an early night. Give it its own sky and its own baked sky light:
+- deep blue overhead, paler blue low down, and one warm band where the sun went, narrow in height and fading around the horizon
+- no sun disc. When fading from sunset, let the disc go before the light changes direction, or the shadows swing round in view
+- weak, soft, cool light from high up. Almost no shadow edges
+- lamps carry the warmth. At least one in view, with its pool of light and its reflection
+
+## Light through thin things
+Add the light that comes from behind to what the material already shows: strongest when you look toward the lamp through the leaf, plus a little everywhere on the shaded side. Vary it by thickness: veins, ribs and folds stay darker. Do it for lamps too, not only for the sun, or leaves beside a lantern look like tin.
+
+Sources: [blue hour](https://en.wikipedia.org/wiki/Blue_hour), [fog, Inigo Quilez](https://iquilezles.org/articles/fog/), [GTAO](https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf), [PCSS, NVIDIA](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf), [contact shadows, Bend Studio](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/), [light shafts, GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process), [translucency, GDC](https://gdcvault.com/play/1014538/Approximating-Translucency-for-a-Fast), [sky model](https://diglib.eg.org/handle/10.1111/cgf14050).

@@ -4,7 +4,7 @@
 python plan.py "a cozy rainy cafe background for my site, must run on phones"
 python plan.py "..." --json plan.json          also save it for the web starter
 python plan.py "..." --output video --device low   override a guess
-python plan.py --words | --write-docs          list the dictionary / rebuild the two generated guides
+python plan.py --words | --write-docs          list the dictionary / rebuild the generated guides
 """
 
 import argparse, json, re, sys
@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WORDS = json.loads((ROOT / "assets/words.json").read_text(encoding="utf8"))
 TECH = json.loads((ROOT / "assets/techniques.json").read_text(encoding="utf8"))["techniques"]
 BY = {t["id"]: t for t in TECH}
+MAP = json.loads((ROOT / "assets/scenes.json").read_text(encoding="utf8"))
+SCENE = {s["id"]: s for s in MAP["scenes"]}
 
 ALWAYS = ["pbr", "imperfection", "fresnel", "gi", "ao", "tonemap", "color", "taa", "bluenoise", "finish"]
 SURFACE_ONLY = {
@@ -49,7 +51,8 @@ LIGHT = {
     "golden": "low warm sun, long soft shadows, hazy air",
     "day": "high clear sun, blue sky fill",
     "overcast": "soft grey-white sky, almost no shadow edge",
-    "dusk": "deep blue sky, warm lamps just on",
+    "dusk": "sun just setting, warm lamps just on",
+    "bluehour": "sun gone, deep blue sky, one warm band at the horizon, warm lamps",
     "night": "dark blue fill, small pools of lamp light",
     "cozy": "dim room, warm lamps, soft falloff",
     "studio": "large soft lights, plain backdrop, true colours",
@@ -83,6 +86,38 @@ def cost(tech, tier):
     """The low settings are lighter versions of the same thing, so medium techniques count as light there."""
     c = BY[tech]["cost"]
     return 0 if tier == "low" and BY[tech]["low"].startswith("skip") else 1 if tier == "low" and c == 2 else c
+
+
+def scenes_in(low, subject, output, light, also):
+    """Which kinds of scene are named, plus the usual ones for this subject and light. River also brings the still-water list, and so on."""
+    if output == "textures":
+        return [], set(), {}
+    # "phone product shot" and "gold logo" have scene words too, but a refused one ("no water") must not come back
+    found = hits(low, MAP["scenes"])
+    refused = {e["id"] for _, _, e, no in found if no}
+    said = {}
+    for _, phrase, e, no in found:
+        if not no:
+            said.setdefault(e["id"], set()).add(phrase)
+    ids, queue = [], list(said)
+    outdoors = {"landscape", "water", "plants", "building"} & {subject, *also}
+    if not any(k in said for k in ("still-water", "river", "waterfall", "sea", "boat")) or subject != "water":
+        queue += MAP["defaults"].get(subject, [])
+    if outdoors or subject == "interior" and light == "bluehour":
+        queue += MAP["defaults"].get(light, [])
+    while queue:
+        i = queue.pop(0)
+        if i not in ids and i not in refused:
+            ids.append(i)
+            queue += SCENE[i].get("with", [])
+    return sorted(ids, key=lambda i: list(SCENE).index(i)), refused, said
+
+
+def needs(ids, said):
+    out = []
+    for i in ids:
+        out += SCENE[i]["need"] + [t for t, words in SCENE[i].get("when", {}).items() if said.get(i, set()) & set(words)]
+    return list(dict.fromkeys(out))
 
 
 def plan(text, subject=None, output=None, device=None):
@@ -120,6 +155,8 @@ def plan(text, subject=None, output=None, device=None):
     names = [h[2]["id"] for h in subs]
     if not subject:
         real = [n for n in names if n != "texture"]
+        if real and real[0] == "fabric" and "interior" in real:
+            real = ["interior"]  # curtains in a room: show the room
         subject = "texture" if output == "textures" else (real or names or [None])[0]
         if not subject:
             if re.search(
@@ -129,8 +166,10 @@ def plan(text, subject=None, output=None, device=None):
                 guessed.append(
                     "this sounds like existing work: open it first, take full-size stills, and use its real subject and output instead of the guesses here"
                 )
-            subject = "fabric" if output == "background" else "landscape"
-            guessed.append(f"subject: nothing clear was named, assumed {subject}")
+            hint = next((e["subject"] for _, _, e, no in hits(low, MAP["scenes"]) if not no and "subject" in e), None)
+            subject = hint or ("fabric" if output == "background" else "landscape")
+            if not hint:
+                guessed.append(f"subject: nothing clear was named, assumed {subject}")
     also = [n for n in dict.fromkeys(names) if n != subject and n != "texture"]
 
     want_device = [h[2]["id"] for h in devs]
@@ -165,14 +204,20 @@ def plan(text, subject=None, output=None, device=None):
     if "light" not in extra:
         guessed.append(f"light: assumed {LIGHT[look['light']]}")
 
+    ids, _, said = scenes_in(low, subject, output, look["light"], also)
+    must = [t for t in needs(ids, said) if t not in drop]
     use = list(ALWAYS)
     for s in [subject] + also:
         use += next(e["use"] for e in WORDS["subject"] if e["id"] == s)
-    use = [t for t in dict.fromkeys(use + add) if t not in drop]
+    use = [t for t in dict.fromkeys(use + must + add) if t not in drop]
     if output == "textures":
         use = [t for t in use if t in SURFACE_ONLY]
     if output == "image":
         use = [t for t in use if t not in MOVING or t == "waves"]
+    if look["light"] not in ("golden", "day") and "caustics" in use:
+        use.remove("caustics")  # they are focused sunlight
+    if look.get("exactColour") and "complementary" in use:
+        use.remove("complementary")
     if output == "video" and "motionblur" not in use:
         use.append("motionblur")
     if output == "background" and "dof" in use:
@@ -195,7 +240,7 @@ def plan(text, subject=None, output=None, device=None):
         how, tier = "live", device
 
     used, left, cut = [], BUDGET[tier]["points"], []
-    rank = {t: i for i, t in enumerate(ALWAYS + add + use)}
+    rank = {t: i for i, t in enumerate(ALWAYS + add + must + use)}
     for t in sorted(use, key=lambda t: rank[t]):
         c = cost(t, tier)
         if c <= left and not (tier != "film" and BY[t][tier].startswith("skip")):
@@ -213,6 +258,8 @@ def plan(text, subject=None, output=None, device=None):
         "how": how,
         "tier": tier,
         "look": look,
+        "scenes": ids,
+        "must_have": [t for t in must if t in used],
         "techniques": used,
         "baked_or_skipped": cut,
         "limits": BUDGET["low" if how in ("film-loop", "film-with-live") else tier]["limits"],
@@ -242,6 +289,8 @@ def steps(p):
         "copy assets/web and adapt it, or build in the user's own project",
         "scripts/capture.mjs takes full-size stills and reads the frame rate and graphics chip",
     ]
+    if p["must_have"]:
+        s.append("scripts/effects.mjs switches each effect off and on and shows that it really reaches the picture")
     if p["how"] in ("film", "film-loop", "film-with-live"):
         s += [
             "scripts/film.mjs renders the frames" + (" with --loop for a hidden seam" if p["how"] != "film" else ""),
@@ -272,6 +321,24 @@ def show(p):
     ]
     L += ["", "## Techniques and settings", "| What it does for the picture | Technique | Setting | Guide |", "|---|---|---|---|"]
     L += [f"| {BY[t]['name']} | {BY[t]['tech']} | {BY[t][p['tier']]} | references/{BY[t]['read']}.md |" for t in p["techniques"]]
+    if p["scenes"]:
+        L += [
+            "",
+            "## Check that these are really visible",
+            "Scene types: " + ", ".join(SCENE[i]["name"].split(":")[0].lower() for i in p["scenes"]) + ".",
+        ]
+        L += ["If one is missing, the picture shows it:", "", "| Must be there | Without it |", "|---|---|"]
+        for t in p["must_have"]:
+            why = next((SCENE[i]["missing"][t] for i in reversed(p["scenes"]) if t in SCENE[i].get("missing", {})), "")
+            L.append(f"| {BY[t]['name']} | {why} |")
+        extra = [t for i in p["scenes"] for t in SCENE[i]["maybe"] if t not in p["techniques"]]
+        if extra:
+            L += [
+                "",
+                "Nice to have, if asked or if there is time: "
+                + ", ".join(BY[t]["name"].lower() for t in dict.fromkeys(extra))
+                + ".",
+            ]
     if p["baked_or_skipped"]:
         L += [
             "",
@@ -340,6 +407,47 @@ def docs():
     (ROOT / "references/techniques.md").write_text("\n".join(L), encoding="utf8", newline="\n")
 
 
+def scene_docs():
+    L = [
+        "# What each kind of scene needs",
+        "",
+        "Generated from `assets/scenes.json` by `python scripts/plan.py --write-docs`. Edit the JSON, not this file.",
+        "",
+        "`plan.py` picks these by itself from the words in the request. Use this list by hand when the scene has more in it than the words said: find every type that is in the picture, and add up their lists.",
+        "",
+        "| If the picture has | Always | Often |",
+        "|---|---|---|",
+    ]
+    tech = lambda ids: ", ".join(BY[t]["tech"] for t in ids)
+    for s in SCENE.values():
+        extra = "".join(f"; {BY[t]['tech']} for {', '.join(w[:4])}" for t, w in s.get("when", {}).items())
+        base = f"all of {' and '.join(SCENE[i]['name'].split(':')[0].lower() for i in s['with'])}, plus " if s.get("with") else ""
+        L.append(f"| **{s['name']}** | {base}{tech(s['need'])}{extra} | {tech(s['maybe'])} |")
+    L += ["", "## What it looks like when one is missing", ""]
+    for s in SCENE.values():
+        L += [f"**{s['name']}**", ""] + [f"- {BY[t]['tech']}: {why}." for t, why in s["missing"].items()] + [""]
+    L += [
+        "## Check that each effect really shows",
+        "",
+        "An effect can be in the code and still not reach the picture. Switch one off, compare with the full picture, and count changed pixels:",
+        "",
+        "```",
+        'node scripts/effects.mjs assets/web out --gpu high --params "tier=high"',
+        "```",
+        "",
+        "1. First draw the same moment twice. The two must differ by 0 %. If not, something uses the clock or random numbers, and the numbers below mean nothing.",
+        "2. Count water effects inside the water area only. Counted over the whole picture, a good effect in a small pond looks like nothing.",
+        "3. Never let the test share a picture or array with the real one. Clearing a shared copy blanks the real map, and the effect then looks broken.",
+        "4. Look at the still as well. The count says that something changed, not that it looks right.",
+        "",
+        "Numbers from one finished river scene with a waterfall, over eight camera places, as a guide to size: water filled 25 to 38 % of the picture. Of the water, reflection changed 91 to 97 %, ripples 12 to 45 %, the current 12 to 71 % and fish 3 to 6 %. Spray changed about 3 % of the whole picture beside the fall. Close to 0 % means the effect is hidden, too weak or not connected.",
+        "",
+        "Not measured: caustics and translucency on their own in that scene, and the time each effect costs. The cost column in [all techniques](techniques.md) is a rough rank. Time them on your own device before calling one cheap.",
+        "",
+    ]
+    (ROOT / "references/scenes.md").write_text("\n".join(L), encoding="utf8", newline="\n")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf8")
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -353,7 +461,8 @@ def main():
     o = a.parse_args()
     if o.write_docs:
         docs()
-        print("wrote references/plain-words.md and references/techniques.md")
+        scene_docs()
+        print("wrote references/plain-words.md, references/techniques.md and references/scenes.md")
         return
     if o.words:
         for e in WORDS["feel"]:

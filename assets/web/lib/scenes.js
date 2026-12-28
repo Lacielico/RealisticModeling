@@ -1,11 +1,12 @@
 // One builder per kind of subject. Each returns {camera(t, aspect), update(t), focus, light options}. Copy the closest one and change it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MOODS, U } from './core.js';
+import { MOODS, U, FX } from './core.js';
 import { real, glowing } from './materials.js';
 import { makeWater } from './water.js';
+import { Ripples, solveFlow, makeFloaters, makeFall, makeSpray, makeBoat, afloat, swell, swellSize, hangCloth } from './life.js';
 import { Grammar, box } from './build.js';
-import { rng, step, makeLand, growTree, barkOf, leavesOf, scatter, blade, flower, rock, makeFish, makeDrift } from './nature.js';
+import { rng, step, makeLand, growTree, barkOf, leavesOf, scatter, blade, flower, rock, makeFish, makeDrift, makeRiver } from './nature.js';
 
 const TAU = Math.PI * 2,
   V = (...a) => new THREE.Vector3(...a);
@@ -55,22 +56,129 @@ const drifts = (plan, T) => {
   return has ? [/petal|sakura|blossom|flower|bunga|romantic|dream/i.test(plan.request) ? 'petals' : 'dust', T.bits] : null;
 };
 
-function nature(scene, plan, mood, T) {
+function nature(scene, plan, mood, T, renderer) {
   const { seed, look } = plan,
     close = plan.subject === 'plants',
-    pond = plan.techniques.includes('creatures') || /pond|kolam|koi/i.test(plan.request),
+    is = (k) => (plan.scenes ?? []).includes(k),
+    pond = !is('river') && (plan.techniques.includes('creatures') || /pond|kolam|koi/i.test(plan.request)),
     snow = look.weather === 'snow',
     q = plan.request,
-    dry = plan.subject !== 'water' && !pond && !/lake|river|water|danau|sungai/i.test(q),
+    river = is('river') ? makeRiver(is('waterfall')) : null,
+    dry = plan.subject !== 'water' && !pond && !['still-water', 'river', 'sea', 'boat'].some(is),
     forest = /forest|woods|jungle|hutan/i.test(q),
     meadow = !snow && /flower|meadow|field|garden|bunga|taman/i.test(q),
-    L = makeLand(seed, T, { snow, dry, hills: plan.subject === 'water' ? 34 : 50, lake: close ? 26 : pond ? 24 : 36 });
+    L = makeLand(seed, T, { snow, dry, hills: plan.subject === 'water' ? 34 : 50, lake: close ? 26 : pond ? 24 : 36, river });
   scene.add(L.mesh);
   // walk forward from the south until the shore, and stand there
   let shore = dry ? 20 : 60;
   while (!dry && shore > -10 && L.at(0, shore) > 0.12) shore -= 0.25;
-  const eye = V(0, Math.max(L.at(0, shore + 5), 0.3) + (pond ? 3.1 : close ? 1.35 : 1.55), shore + 5);
-  if (!dry) scene.add(makeWater(mood, { size: L.size * 0.6, land: L.map, scale: T.mirror, calm: pond ? 2.6 : 1.15 }));
+  const eye = V(0, Math.max(L.at(0, shore + 5), 0.3) + (pond ? 3.1 : river ? 2.3 : close ? 1.35 : 1.55), shore + 5);
+  let fishes = null;
+  const has = (k) => plan.techniques.includes(k),
+    moving = []; // things to update for each moment
+  if (!dry) {
+    const size = L.size * 0.6,
+      fall = river?.fall ?? null,
+      foot = fall ? [fall.x, fall.z - 0.7 + fall.reach * 1.12] : [-7, -62],
+      flow =
+        river && has('flowmap')
+          ? solveFlow(L.at, {
+              size,
+              from: fall ? [[...foot, 3.5, 1]] : [[4, -90, 9, 1]],
+              to: [size / 2 - 4, 6, 14],
+              foamAt: fall ? [...foot, 4.5] : null,
+            })
+          : null;
+    if (flow) scene.userData.flow = flow.info;
+    swellSize.value = pond || river ? 0.6 : is('sea') ? 2.2 : 1;
+    // a boat a few metres out, where the water is deep enough
+    let boat = null;
+    if (is('boat')) {
+      let bz = shore - (river ? 5 : 3.5);
+      const bx = river ? 2.9 : 1.7;
+      while (bz > shore - 14 && L.at(bx, bz) > -0.6) bz -= 0.25;
+      boat = makeBoat(real, { lamp: mood.lamps > 0.5 ? mood.lamps : 0 });
+      const yaw = 2.2,
+        { len, beam } = boat.userData;
+      boat.position.set(bx, 0, bz);
+      boat.rotation.order = 'YXZ';
+      let floats = true;
+      FX.buoyancy = (on) => (floats = on);
+      moving.push((t) => {
+        const q = afloat(bx, bz, yaw, t, len, beam);
+        boat.position.y = floats ? q.y : 0;
+        boat.rotation.set(floats ? q.pitch : 0, yaw, floats ? q.roll : 0);
+      });
+      scene.add(boat);
+    }
+    const drift =
+      has('particles') || has('flowmap')
+        ? makeFloaters(Math.round(T.bits / (river ? 6 : 12)), seed + 9, {
+            flow,
+            height: (x, z) => (boat && Math.hypot(x - boat.position.x, z - boat.position.z) < 2 ? 1 : L.at(x, z)),
+            around: [river ? 3 : 0, shore - 7],
+            spread: river ? 13 : 8,
+            color: /sakura|blossom|cherry|romantic|petal|rose/i.test(q) ? '#f1c6d0' : '#b9853f',
+          })
+        : null;
+    if (drift) {
+      moving.push(drift.userData.update);
+      scene.add(drift);
+      FX.driftingLeaves = (on) => (drift.visible = on);
+    }
+    let rings = null;
+    if (has('ripplesim')) {
+      // what touches the water: the rim of the boat, fish near the top, and now and then a falling petal
+      const h = (n) => (Math.sin(n * 127.1 + seed) * 43758.5453) % 1;
+      rings = new Ripples(renderer, T.leaves < 2000 ? 256 : 512, (t, put) => {
+        if (boat)
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * TAU,
+              f = Math.cos(a) * boat.userData.len * 0.45,
+              s = Math.sin(a) * boat.userData.beam * 0.42,
+              x = boat.position.x + Math.sin(2.2) * f + Math.cos(2.2) * s,
+              z = boat.position.z + Math.cos(2.2) * f - Math.sin(2.2) * s;
+            put(x, z, (swell(x, z, t + 0.05) - swell(x, z, t - 0.05)) * 0.16 + 0.0006 * Math.sin(t * 9.42 + i * 2), 0.22);
+          }
+        if (fishes)
+          for (let i = 0; i < 4; i++) {
+            const p = fishes.userData.at(i, t);
+            put(p[0], p[2], 0.0007 * Math.sin(t * 7.85 + i), 0.12);
+          }
+        const k = Math.floor(t / 0.8),
+          u = t / 0.8 - k;
+        if (u < 0.12) put((river ? 3 : 0) + h(k) * 5, shore - 5 + h(k + 0.5) * 4, 0.006 * Math.sin((u / 0.12) * Math.PI), 0.1);
+      });
+      moving.push((t) => rings.to(t, eye.x, shore - 9));
+    }
+    if (fall) {
+      const f = makeFall(mood, fall);
+      scene.add(f);
+      FX.fallingSheet = (on) => (f.visible = on);
+      if (has('spray')) {
+        const p = makeSpray(mood, T.post ? 7600 : 1200, seed + 4, fall);
+        scene.add(p);
+        FX.spray = (on) => (p.visible = on);
+      }
+    }
+    scene.add(
+      makeWater(mood, {
+        size,
+        land: L.map,
+        scale: T.mirror,
+        calm: pond ? 2.2 : 1.15,
+        bend: T.post && has('water'),
+        ripples: rings,
+        flow,
+        fall,
+      }),
+    );
+    FX.wetShore = (on) => (U.uShore.value = +on);
+    FX.dancingLight = (on) => (U.uCausK.value = +on);
+    U.uCausK.value = +has('caustics');
+    if (!has('caustics')) delete FX.dancingLight;
+  }
+  FX.lightThrough = (on) => (U.uGlow.value = +on);
   const blossom = /sakura|blossom|cherry|romantic/i.test(q),
     autumn = /autumn|fall colou?r|maple|musim gugur/i.test(plan.request),
     cols = blossom ? ['#f3c3cd', '#fff0f0'] : autumn ? ['#a8441a', '#d99a35'] : snow ? ['#c3cbd0', '#f4f7fa'] : ['#3c5420', '#6f8433'];
@@ -187,7 +295,26 @@ function nature(scene, plan, mood, T) {
         },
         { scene, tint: 0.12 },
       );
-  const stone = real({ color: snow ? '#a9adb2' : '#8f8a80', roughness: 0.86 }, { pattern: 'stone', scale: 1.6, bump: 1.2 });
+  const stone = real(
+    { color: snow ? '#a9adb2' : '#8f8a80', roughness: 0.86 },
+    { pattern: 'stone', scale: 1.6, bump: 1.2, caustics: dry ? null : 0 },
+  );
+  if (river?.fall)
+    scatter(
+      rock(seed + 9),
+      stone,
+      T.post ? 260 : 90,
+      seed + 66,
+      (i, r) => {
+        const f = river.fall,
+          u = r() * 2 - 1,
+          x = f.x + Math.sign(u) * (f.half * 0.95 + Math.abs(u) ** 1.7 * 19),
+          y = r() * f.y * 1.02,
+          s = 0.45 + r() ** 2 * 1.5;
+        return { p: [x, y, f.z - 0.4 - (y / f.y) * 1.2 + r() * 0.5], s, tilt: 0.7 };
+      },
+      { scene, shadow: true },
+    );
   for (let k = 0; k < 3; k++)
     scatter(
       rock(seed + k),
@@ -206,10 +333,20 @@ function nature(scene, plan, mood, T) {
       },
       { scene, shadow: true },
     );
-  const fish = pond
-    ? makeFish(T.bits > 300 ? 26 : 9, seed, { center: [0, shore - 4.2], spread: 2.8, depth: [-0.4, -0.14], size: 1.05 })
-    : null;
-  if (fish) scene.add(fish);
+  const fish =
+    pond || (river && has('creatures'))
+      ? makeFish(T.bits > 300 ? (river ? 14 : 26) : 9, seed, {
+          center: [river ? -1.4 : 0, shore - (river ? 5.5 : 4.2)],
+          spread: river ? 3 : 2.8,
+          depth: [-0.4, -0.14],
+          size: 1.05,
+        })
+      : null;
+  if (fish) {
+    scene.add(fish);
+    fishes = fish;
+    FX.fish = (on) => (fish.visible = on);
+  }
   const look2 = pond
     ? V(0, -0.4, shore - 4.2)
     : dry
@@ -221,7 +358,10 @@ function nature(scene, plan, mood, T) {
     fov: pond ? 46 : close ? 50 : 42,
     focus: { ao: 0.7, dof: close ? 0.00006 : 0, at: V(-2.6, 2, eye.z - 6.5) },
     box: [16, 9, 16],
-    update: (t) => fish?.userData.update(t),
+    update: (t) => {
+      fish?.userData.update(t);
+      for (const f of moving) f(t);
+    },
     camera: (t, c) => {
       c.position.set(eye.x + Math.sin((t / 8) * TAU) * 0.22, eye.y + Math.sin((t / 8) * TAU + 1) * 0.05, eye.z);
       c.lookAt(look2);
@@ -350,6 +490,32 @@ void main(){ vec2 p = vU * vec2(4.1, 2.3); vec2 o = (drops(p, 9.) + drops(p + 3.
   );
   street.position.set(0.1, 2.03, -2.56);
   scene.add(street);
+  if (plan.techniques.includes('clothsim')) {
+    // two curtains, simulated once when the page opens, held by a tie on the outer side
+    const airs = [];
+    for (const side of [1, -1]) {
+      const c = hangCloth({ w: 1.35, h: 2.75, side, tie: 0.36, seed: plan.seed + side, wind: 0.5 + plan.look.wind }),
+        o = new THREE.Mesh(
+          c.geometry,
+          real(
+            { color: '#e9e2d4', roughness: 0.8, sheen: 0.6, sheenRoughness: 0.5, sheenColor: '#ffffff', side: THREE.DoubleSide },
+            { pattern: 'cloth', glow: 0.9, wet: false, sway: c },
+          ),
+        );
+      o.position.set(side > 0 ? -2.12 : 0.97, 3.3, -2.2);
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = false;
+      o.userData.noAO = true;
+      scene.add(o);
+      airs.push(o);
+      scene.userData.cloth = c.info;
+    }
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 4.7, 16).rotateZ(Math.PI / 2), brass);
+    rail.position.set(0.1, 3.32, -2.2);
+    scene.add(rail);
+    FX.curtains = (on) => airs.forEach((o) => (o.visible = on));
+    FX.lightThrough = (on) => (U.uGlow.value = +on);
+  }
   const table = 0.74;
   add(new THREE.CylinderGeometry(0.62, 0.6, 0.045, 96).translate(0, table, 0), wood, { position: V(0.35, 0, 0.1) });
   add(new THREE.CylinderGeometry(0.035, 0.05, 0.7, 24).translate(0.35, 0.36, 0.1), dark);

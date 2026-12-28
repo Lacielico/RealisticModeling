@@ -4,7 +4,7 @@
 import sys
 
 sys.dont_write_bytecode = True
-from plan import BY, WORDS, plan
+from plan import BY, MAP, SCENE, WORDS, plan
 
 # sentence -> values that must hold; "+x" means the technique must be used, "-x" that it must not
 CASES = {
@@ -40,6 +40,18 @@ CASES = {
         subject="product", output="web", how="live", light="studio"
     ),
     "dark red velvet cloth background for a luxury brand": dict(subject="fabric", output="background", light="studio"),
+    "a rowing boat on a calm lake at blue hour": dict(
+        subject="water", light="bluehour", t="+buoyancy +ripplesim +bluehour +complementary -flowmap -spray -caustics"
+    ),
+    "video of a waterfall in the jungle": dict(subject="water", output="video", t="+flowmap +spray +caustics +trees +sss"),
+    "river with fish and flowers on the bank": dict(subject="water", t="+flowmap +spine +creatures +particles"),
+    "white curtains blowing in a hotel room": dict(subject="interior", t="+clothsim -flowmap"),
+    "picture of a paper wedding invitation with a gold wax seal": dict(subject="product", t="+detailnormal +contact -water"),
+    "wedding invitation website with a river and a boat": dict(subject="water", output="web", t="+flowmap +buoyancy"),
+    "perahu di sungai saat senja": dict(subject="water", light="golden", t="+flowmap +buoyancy +complementary"),
+    "brushed brass lamp on a white background": dict(subject="product", light="studio", t="+anisotropy -complementary"),
+    "silk scarf video": dict(output="video", t="+anisotropy +sheen"),
+    "mountains without water": dict(subject="landscape", t="+erosion -water -ripplesim"),
     "a clean modern living room without clutter": dict(subject="interior", t="-decals -edgewear"),
 }
 
@@ -49,6 +61,11 @@ def main():
         for e in WORDS[group]:
             for t in e.get("add", []) + e.get("drop", []) + e.get("use", []):
                 assert t in BY, f"unknown technique {t}"
+    for s in MAP["scenes"]:
+        for t in s["need"] + s["maybe"] + list(s["missing"]) + list(s.get("when", {})):
+            assert t in BY, f"scene {s['id']}: unknown technique {t}"
+        assert all(i in SCENE for i in s.get("with", [])), s["id"]
+        assert not [t for t in s["need"] if t not in s["missing"]], f"{s['id']}: say what is lost"
     bad = 0
     for text, want in CASES.items():
         p = plan(text)

@@ -34,6 +34,7 @@ vec3 cloth(vec2 u, float t){ float a = u.x * 5.2 + sin(u.y * 1.3 + t * .35) * .5
 
 /**
  * real({color, roughness, metalness, ...}, {pattern, scale, bump, wear, wind, glow, wet, axis})
+ * sway: a cloth from hangCloth() in life.js. caustics: water level, for the bed and stones that get wet.
  * wind: 'grass' | 'leaf' | 'cloth'. glow: how much light passes through, 0-1. wet: false keeps it dry in the rain (indoors, lamps).
  */
 export function real(
@@ -50,6 +51,7 @@ export function real(
     vary = 0.13,
     caustics = null,
     liquid = false,
+    sway = null,
   } = {},
 ) {
   const phys = ['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].some((k) => params[k]);
@@ -58,14 +60,21 @@ export function real(
   m.onBeforeCompile = (sh) => {
     Object.assign(
       sh.uniforms,
-      { uTime: U.uTime, uWind: U.uWind, uWet: U.uWet, uAge: U.uAge, uNoise: U.uNoise },
-      { uScaleP: { value: s }, uCaus: { value: caustics ?? -1e3 } },
+      { uTime: U.uTime, uWind: U.uWind, uWet: U.uWet, uAge: U.uAge, uNoise: U.uNoise, uGlow: U.uGlow, uCausK: U.uCausK, uShore: U.uShore },
+      {
+        uScaleP: { value: s },
+        uCaus: { value: caustics ?? -1e3 },
+        ...(sway ? { uCloth: { value: sway.tex }, uSize: { value: new THREE.Vector2(sway.w, sway.h) } } : {}),
+      },
     );
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\n${WIND}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\n${WIND}${sway ? `uniform highp sampler3D uCloth; uniform vec2 uSize; vec3 hang(vec2 p){ vec2 k = vec2(p.x / uSize.x, -p.y / uSize.y); return texture(uCloth, vec3((k * vec2(${sway.A - 1}., ${sway.B - 1}.) + .5) / vec2(${sway.A}., ${sway.B}.), uTime / 8.)).xyz; }` : ''}`,
+      )
       .replace(
         '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>\n${wind === 'cloth' ? 'vec3 cA = cloth(position.xy + vec2(.01, 0.), uTime), cB = cloth(position.xy + vec2(0., .01), uTime), cO = cloth(position.xy, uTime); objectNormal = normalize(cross(vec3(.01, 0., 0.) + cA - cO, vec3(0., .01, 0.) + cB - cO));\n#ifdef USE_TANGENT\nobjectTangent = normalize(vec3(.01, 0., 0.) + cA - cO);\n#endif' : ''}`,
+        `#include <beginnormal_vertex>\n${wind === 'cloth' ? 'vec3 cA = cloth(position.xy + vec2(.01, 0.), uTime), cB = cloth(position.xy + vec2(0., .01), uTime), cO = cloth(position.xy, uTime); objectNormal = normalize(cross(vec3(.01, 0., 0.) + cA - cO, vec3(0., .01, 0.) + cB - cO));\n#ifdef USE_TANGENT\nobjectTangent = normalize(vec3(.01, 0., 0.) + cA - cO);\n#endif' : ''}${sway ? 'vec3 hO = hang(position.xy), hX = vec3(.02, 0., 0.) + hang(position.xy + vec2(.02, 0.)) - hO, hY = vec3(0., .02, 0.) + hang(position.xy + vec2(0., .02)) - hO; { vec3 n0 = objectNormal; hX = normalize(hX); hY = normalize(hY); objectNormal = normalize(cross(hX, hY) * n0.z + hX * n0.x + hY * n0.y); }' : ''}`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -75,15 +84,15 @@ export function real(
           rmI = instanceMatrix;
         #endif
         vec3 w0 = (modelMatrix * rmI * vec4(position, 1.)).xyz, root = (modelMatrix * rmI * vec4(0., 0., 0., 1.)).xyz;
-        ${wind === 'grass' ? 'float bend = position.y * position.y, g0 = gust(root) * uWind; vec3 mv = vec3(.9, 0., .45) * g0 * bend * .75 + vec3(sin(uTime * 5. + root.x * 9.), 0., cos(uTime * 4.3 + root.z * 8.)) * bend * .10 * uWind; mv.y = -length(mv.xz) * .35 * position.y; mv *= length(rmI[1].xyz); transformed += inverse(mat3(rmI)) * mv;' : ''}
+        ${wind === 'grass' ? 'float bend = position.y * position.y, g0 = gust(root) * uWind; vec3 mv = vec3(.9, 0., .45) * g0 * bend * .75 + vec3(sin(uTime * 5. + root.x * 9.), 0., cos(uTime * 4.3 + root.z * 8.)) * bend * .10 * uWind; { float d = min(length(mv.xz), .95 * position.y); mv.y = sqrt(max(position.y * position.y - d * d, 0.)) - position.y; } /* the tip sinks as it leans, so the stem keeps its length */ mv *= length(rmI[1].xyz); transformed += inverse(mat3(rmI)) * mv;' : ''}
         ${wind === 'leaf' ? 'float g0 = gust(root) * uWind, hh = max(position.y, 0.); vec3 mv = vec3(.8, 0., .4) * (sin(uTime * .8 + root.x) * .3 + .5) * g0 * hh * hh * .0045 + vec3(sin(uTime * 2.1 + position.x * 1.4 + root.z), sin(uTime * 2.7 + position.z * 1.9), cos(uTime * 1.9 + position.y * 1.7)) * .028 * uWind * smoothstep(1., 4., hh) + (sin(uTime * 7. + dot(position, vec3(13., 17., 11.))) * .012 * uWind) * normal; transformed += mv;' : ''}
-        ${wind === 'cloth' ? 'transformed += cloth(position.xy, uTime);' : ''}
+        ${wind === 'cloth' ? 'transformed += cloth(position.xy, uTime);' : ''}${sway ? 'transformed += hO; w0 = (modelMatrix * vec4(transformed, 1.)).xyz;' : ''}
         vP = ${axis ? 'position' : 'w0'} * uScaleP; ${axis === 'y' ? 'vP = vP.yxz;' : axis === 'z' ? 'vP = vP.zyx;' : ''} vWN = normalize(mat3(modelMatrix) * mat3(rmI) * objectNormal);`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define PAT ${PAT[pattern]}\nuniform float uWet, uAge, uTime, uCaus; varying vec3 vP; varying vec3 vWN; vec4 pat; float puddle;`,
+        `#include <common>\n#define PAT ${PAT[pattern]}\nuniform float uWet, uAge, uTime, uCaus, uGlow, uCausK, uShore; uniform vec3 uScaleP; varying vec3 vP; varying vec3 vWN; vec4 pat; float puddle;`,
       )
       // leaves and grass keep their soft outward normal on both sides; flipping it would speckle the crown with black
       .replace(
@@ -100,7 +109,7 @@ export function real(
         float px = length(fwidth(vP)); vec3 wn = normalize(vWN); pat = pattern(vP, px, wn); diffuseColor.rgb *= pat.rgb;
         ${wear && pattern !== 'ground' ? 'float grime = fbm(vP * 1.9 + 40., px * 1.9), drip = fbm(vP * vec3(5., .5, 5.) + 70., px * 5.); diffuseColor.rgb *= 1. - uAge * .55 * smoothstep(.45, .75, grime * .6 + drip * .4);' : ''}
         ${wind === 'cloth' ? 'diffuseColor.rgb *= mix(vec3(.30, .32, .38), vec3(1.), smoothstep(.25, .98, abs(wn.z)));' : ''}
-        puddle = ${wet ? 'uWet * smoothstep(.75, .98, wn.y) * smoothstep(.50, .40, fbm(vP * .45 + 5., px))' : '0.'}; float wetK = ${wet ? 'uWet * mix(.75, 1., smoothstep(-.2, .7, wn.y))' : '0.'};`,
+        puddle = ${wet ? 'uWet * smoothstep(.75, .98, wn.y) * smoothstep(.50, .40, fbm(vP * .45 + 5., px))' : '0.'}; float wetK = ${wet ? 'uWet * mix(.75, 1., smoothstep(-.2, .7, wn.y))' : '0.'}; ${caustics != null ? 'wetK = max(wetK, uShore * smoothstep(.26, .06, vP.y / uScaleP.y - uCaus + (fbm(vP * 1.3, px) - .5) * .2));' : ''}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -123,18 +132,24 @@ export function real(
         ${
           glow
             ? `#if NUM_DIR_LIGHTS > 0
-          { vec3 L = directionalLights[0].direction, V = normalize(vViewPosition); float through = pow(clamp(dot(V, -normalize(L + normal * .35)), 0., 1.), 3.) + .22 * clamp(dot(-normal, L), 0., 1.); reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * mix(vec3(1.), diffuseColor.rgb * 1.6, .5) * through * ${glow.toFixed(3)}; }
+          { // veins and folds are thicker, so they let less light through
+          float vein = ${sway || wind === 'cloth' ? '.55 + pat.r * .4' : 'smoothstep(.0, .10, abs(fbm(vP * 21. + 7., px * 21.) - .5))'}, thin = (.45 + .75 * vein) * uGlow; vec3 V = normalize(vViewPosition), tint = diffuseColor.rgb * mix(vec3(1.), diffuseColor.rgb * 1.6, .5) * thin * ${glow.toFixed(3)};
+          vec3 L = directionalLights[0].direction; float through = pow(clamp(dot(V, -normalize(L + normal * .35)), 0., 1.), 3.) + .22 * clamp(dot(-normal, L), 0., 1.); reflectedLight.directDiffuse += directionalLights[0].color * tint * through;
+          #if NUM_POINT_LIGHTS > 0
+            for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 l = pointLights[i].position + vViewPosition; float d = length(l); l /= d; reflectedLight.directDiffuse += pointLights[i].color * getDistanceAttenuation(d, pointLights[i].distance, pointLights[i].decay) * tint * (pow(clamp(dot(V, -normalize(l + normal * .35)), 0., 1.), 3.) + .22 * clamp(dot(-normal, l), 0., 1.)); }
+          #endif
+        }
         #endif`
             : ''
         }
-        if (vP.y < uCaus) { vec2 c = vP.xz * 1.1; float t = uTime * .55, k = 0.; for (int i = 0; i < 3; i++) { c += vec2(sin(c.y * 1.7 + t + float(i)), cos(c.x * 1.6 - t * .8)) * .55; k += pow(1. - abs(sin(c.x + c.y * .6)), 6.); } reflectedLight.directDiffuse *= 1. + k * 1.1 * exp((vP.y - uCaus) * .8); }`,
+        if (vP.y < uCaus) { vec2 c = vP.xz * 1.1; float t = uTime * .55, k = 0.; for (int i = 0; i < 3; i++) { c += vec2(sin(c.y * 1.7 + t + float(i)), cos(c.x * 1.6 - t * .8)) * .55; k += pow(1. - abs(sin(c.x + c.y * .6)), 6.); } reflectedLight.directDiffuse *= 1. + k * uCausK * 1.1 * exp((vP.y - uCaus) * .8); }`,
       );
     // the air code already carries the noise functions, so it must come before they are used
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <fog_pars_fragment>', '')
       .replace('#include <common>', `#include <common>\n#include <fog_pars_fragment>\n${U.noise}`);
   };
-  m.customProgramCacheKey = () => [pattern, bump, wear, wind, glow, wet, axis, vary, caustics != null, liquid].join();
+  m.customProgramCacheKey = () => [pattern, bump, wear, wind, glow, wet, axis, vary, caustics != null, liquid, !!sway].join();
   return m;
 }
 
