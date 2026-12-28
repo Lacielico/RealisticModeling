@@ -237,13 +237,34 @@ const v3 = (c, k = 1) => {
   return `vec3(${[q.r, q.g, q.b].map((x) => (x * k).toFixed(5)).join(',')})`;
 };
 
+// Heavy cloud in two layers. Each point is compared with the cloud a little nearer the moon, which gives lit edges and dark bellies.
+const STORM = `if (d.y > .0) {
+    vec2 q = d.xz / (d.y + .22), l = normalize(SUN.xz / (SUN.y + .22) - q + 1e-4) * .16;
+    vec3 p = vec3(q * 1.5 + cloudMove, 5.); vec3 w = vec3(fbm(p * 1.1, .02), fbm(p * 1.1 + 9.2, .02), 0.) - .5;
+    float n = fbm(p + w * 1.5, .012), m = fbm(p + vec3(l, 0.) + w * 1.5, .012), fine = fbm(p * 4.3 + w * 3., .03);
+    float a = n + (fine - .5) * .30, thick = smoothstep(.36, .54, a), lit = clamp((a - m) * 6.5 + .36, 0., 1.);
+    float near = pow(s, 9.), core = pow(s, 90.), rim = thick * (1. - thick) * 4.;
+    vec3 belly = vec3(.0045, .0065, .014), top = vec3(.085, .110, .175);
+    vec3 cl = mix(belly, top, lit * lit * (.25 + 1.5 * fine) * (.45 + .9 * smoothstep(-.4, .9, dot(d, SUN)))) + SUNC * (near * (.05 + .30 * lit) + core * .55 * lit + rim * (near * .34 + .012));
+    vec3 gap = vec3(.006, .012, .034) + SUNC * (near * .06 + core * .5);
+    c = mix(mix(gap, cl, thick), c, exp(-d.y * 13.) * .75);
+  }`;
+
+// The same cloud with two noise lookups instead of five, for weak devices.
+const STORM_LIGHT = STORM.replace('vec3(fbm(p * 1.1, .02), fbm(p * 1.1 + 9.2, .02), 0.) - .5', 'vec3(0.)').replace(
+  'fbm(p * 4.3 + w * 3., .03)',
+  'clamp(n * 1.6 - .3, 0., 1.)',
+);
+
 /** Choose the mood once. The same sky colour then feeds the sky, the reflections, the shadows and the distance haze, so they always agree. */
-export function setMood(look, tier) {
+export function setMood(look, tier, subject = '') {
   const m = { ...(MOODS[look.light] || MOODS.golden) };
   if (look.weather === 'rain') {
     m.fog = m.fog * 1.6 + 0.002;
     m.cloud = 0.95;
     m.sun *= 0.5;
+    // a rainy night with a break in the cloud: the moon stands behind the subject and lights the cloud edges and roof tiles
+    if (look.light === 'night' && subject === 'building') Object.assign(m, { storm: true, elev: 20, turn: 153, sun: 1.1, fog: 0.007 });
   }
   if (look.weather === 'fog') m.fog = m.fog * 3 + 0.004;
   if (look.weather === 'snow') {
@@ -273,8 +294,9 @@ vec3 skyBase(vec3 d){ float h = max(d.y, 0.), s = max(dot(d, SUN), 0.); vec3 c =
 vec3 air(vec3 c, vec3 cam, vec3 p){ vec3 v = p - cam; float d = length(v); v /= max(d, 1e-3); const float H = .045; float y = v.y * d * H, f = ${m.fog.toFixed(6)} * d * exp(-max(cam.y, 0.) * H) * (abs(y) > 1e-3 ? (1. - exp(-y)) / y : 1.); return mix(c, ${v3(m.fogC)} + SUNC * SUNK * .07 * pow(max(dot(v, SUN), 0.), 6.), 1. - exp(-f)); }`;
   m.noise = `#define OCT ${TIERS[tier].octaves}\n${NOISE}`;
   m.glsl = /* glsl */ `${m.air}\n${m.noise}
+vec2 cloudMove = vec2(0.);
 vec3 skyColor(vec3 d){ vec3 c = skyBase(d); float s = max(dot(d, SUN), 0.);
-  if (d.y > .0) { vec3 p = vec3(d.xz / (d.y + .16) * 1.3, 3.); float n = fbm(p + fbm(p * 1.7, .0) * .6, .02), k = smoothstep(${(0.72 - m.cloud * 0.36).toFixed(3)}, ${(0.86 - m.cloud * 0.22).toFixed(3)}, n) * smoothstep(.01, .16, d.y) * ${Math.min(1, m.cloud * 1.4).toFixed(2)}; c = mix(c, ${v3(m.hor, 0.92)} * (.75 + n * .5) + SUNC * SUNK * .05 * pow(s, 3.), k * .85); }
+${m.storm ? (tier === 'low' ? STORM_LIGHT : STORM) : `  if (d.y > .0) { vec3 p = vec3(d.xz / (d.y + .16) * 1.3, 3.); float n = fbm(p + fbm(p * 1.7, .0) * .6, .02), k = smoothstep(${(0.72 - m.cloud * 0.36).toFixed(3)}, ${(0.86 - m.cloud * 0.22).toFixed(3)}, n) * smoothstep(.01, .16, d.y) * ${Math.min(1, m.cloud * 1.4).toFixed(2)}; c = mix(c, ${v3(m.hor, 0.92)} * (.75 + n * .5) + SUNC * SUNK * .05 * pow(s, 3.), k * .85); }`}
   else c = mix(c, ${v3(m.ground)}, smoothstep(0., -.12, d.y));
   return c; }`;
   THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vAirP;\n#endif';
@@ -292,10 +314,10 @@ export function lightScene(scene, renderer, mood, T, { reach = 30, center = [0, 
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uNoise: U.uNoise },
+    uniforms: { uNoise: U.uNoise, uSkyT: U.uTime },
     vertexShader:
       'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD;\n${mood.glsl}\nvoid main(){ vec3 d = normalize(vD); vec3 c = skyColor(d); c += SUNC * SUNK * ${mood.disc === false ? '0.' : mood.sun > 0.6 ? '6.' : '3.'} * smoothstep(.99985, .99995, dot(d, SUN)); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
+    fragmentShader: `varying vec3 vD; uniform float uSkyT;\n${mood.glsl}\nvoid main(){ cloudMove = vec2(.011, .004) * uSkyT; vec3 d = normalize(vD); vec3 c = skyColor(d); c += SUNC * SUNK * ${mood.disc === false ? '0.' : mood.sun > 0.6 ? '6.' : '3.'} * smoothstep(.99985, .99995, dot(d, SUN)); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
   sky.frustumCulled = false;

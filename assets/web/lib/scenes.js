@@ -512,10 +512,60 @@ function makeCabins(scene, homes, { snow, lamps, seed }) {
   }
 }
 
+/** Paper lit from inside: brightest near the lamp, darker at the edges, with faint fibres. */
+function lampPaper(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPap; varying float vRoom;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPap = position.xy; vRoom = fract(sin(dot(instanceMatrix[3].xyz, vec3(12.9, 78.2, 37.7))) * 4375.5);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPap; varying float vRoom;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        { vec2 q = (vPap - vec2((vRoom - .5) * .35, .5)) * vec2(1.7, 1.9); float f = sin(vPap.x * 190. + sin(vPap.y * 31.) * 2.) * sin(vPap.y * 140. + vPap.x * 23.);
+          totalEmissiveRadiance *= (.30 + 1.05 * exp(-dot(q, q) * 1.5)) * (1. + f * .05) * (.8 + .35 * vRoom); totalEmissiveRadiance.b *= .75 + .25 * exp(-dot(q, q) * 2.); }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'lampPaper';
+  return m;
+}
+
+/** Three wooded ridges in the distance, so the ground does not simply end at the sky. */
+function farHills(scene, seed, light) {
+  const r = rng(seed + 5);
+  [
+    [-34, 3.2, '#04070d'],
+    [-62, 8.5, '#080d18'],
+    [-105, 17, '#101829'],
+  ].forEach(([z, h, color], k) => {
+    const W = Math.abs(z) * 3.4 + 60,
+      n = 900,
+      a = [r() * 9, r() * 9, r() * 9],
+      p = [],
+      id = [];
+    for (let i = 0; i <= n; i++) {
+      const x = (i / n - 0.5) * W,
+        u = (x / h) * 0.42,
+        tree = Math.abs(Math.sin(x * (2.6 - k * 0.7) + a[0])) * Math.abs(Math.sin(x * (4.1 - k) + a[1])) * (1.5 - k * 0.25) + r() * 0.16,
+        y = h * (0.62 + 0.3 * Math.sin(u * 0.9 + a[0]) + 0.2 * Math.sin(u * 2.1 + a[1]) + 0.08 * Math.sin(u * 5.3 + a[2])) + tree;
+      p.push(x, -1, z, x, y, z);
+      if (i < n) id.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex(id);
+    g.computeVertexNormals();
+    const hill = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, fog: false, side: THREE.DoubleSide }));
+    if (light) hill.layers.set(1); // left out of the puddle mirror
+    scene.add(hill);
+  });
+}
+
 function building(scene, plan, mood, T) {
   const night = mood.lamps,
     wetK = plan.look.wet,
-    g = new Grammar(plan.seed),
+    g = new Grammar(plan.seed, T.bits < 300),
     tower = /tower|pagoda|menara/i.test(plan.request);
   g.building(
     tower ? { w: 5.6, d: 5.6, storeys: 5, bays: 3, side: 3, h: 2.3, shrink: 0.86 } : { w: 11, d: 7, storeys: 2, bays: 5, side: 3 },
@@ -524,23 +574,33 @@ function building(scene, plan, mood, T) {
     for (let i = 0; i < 3; i++) {
       const x = s * 3.4,
         z = 8.2 + i * 3.6;
-      g.add('stone', box(0.36, 0.9, 0.36, x, 0.45, z, 0.03));
-      g.add('stone', box(0.62, 0.12, 0.62, x, 0.95, z, 0.03));
-      g.add('stone', box(0.7, 0.1, 0.7, x, 1.52, z, 0.03));
-      g.add('paperBox', box(0.38, 0.44, 0.38, x, 1.24, z, 0.02));
-      g.lamps.push(V(x, 1.24, z));
+      g.put('garden', x, 0, z);
+      g.lamps.push(V(x, 1.34, z));
     }
+  if (mood.storm && !tower) {
+    // a courtyard wall with a tiled cap behind the building
+    g.add('stone', box(64, 0.4, 0.7, 0, 0.2, -9, 0.03));
+    g.add('plaster', box(64, 1.5, 0.4, 0, 1.1, -9, 0.02));
+    g.add('wood', box(64, 0.14, 0.5, 0, 1.86, -9, 0.02));
+    for (const q of [-1, 1]) g.add('tile', box(64, 0.07, 0.62, 0, 2.1, -9 + q * 0.26, 0.02).translate(0, -2.1, 9 - q * 0.26).rotateX(q * 0.42).translate(0, 2.08, -9 + q * 0.26));
+    g.add('tile', box(64, 0.16, 0.2, 0, 2.24, -9, 0.05));
+    for (let i = -118; i <= 118; i++) g.put('tileEnd', i * 0.27, 1.97, -8.44, 0);
+    for (let i = -14; i <= 14; i++) g.add('wood', box(0.16, 1.5, 0.48, i * 2.2, 1.1, -9, 0.02));
+  }
   const red = /red|chinese|vermil|merah/i.test(plan.request),
     lit = night ? 1.5 + night * 1.6 : 0;
   g.build(scene, {
     stone: real({ color: '#9a9387', roughness: 0.85 }, { pattern: 'stone', scale: 1.2 }),
     wood: real({ color: red ? '#6b1f17' : '#5a3b28', roughness: 0.55 }, { pattern: 'wood', scale: 1, axis: 'y' }),
     tile: real({ color: '#4b5560', roughness: 0.6, side: THREE.DoubleSide }, { pattern: 'plaster', scale: 2 }),
-    trim: real({ color: '#c6a873', metalness: 0.85, roughness: 0.42, side: THREE.DoubleSide }, { pattern: 'metal' }),
-    paper: glowing('#ffb56b', lit * 0.24),
+    trim: real({ color: '#d9b268', metalness: 0.7, roughness: 0.4, side: THREE.DoubleSide }, { pattern: 'metal' }),
+    plaster: real({ color: '#a89c88', roughness: 0.9 }, { pattern: 'plaster', scale: 1, bump: 1.4 }),
+    paint: real({ color: '#1d5f5c', roughness: 0.5, side: THREE.DoubleSide }, { pattern: 'wood', scale: 2, bump: 0.5 }),
+    paper: lampPaper(glowing('#ffb56b', lit * 0.3)),
     lamp: glowing('#ff8a3c', lit * 1.5),
     paperBox: glowing('#ffb366', lit * 0.55),
   });
+  if (mood.storm) farHills(scene, plan.seed, T.bits < 300);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2),
     real({ color: '#8a857b', roughness: 0.82 }, { pattern: 'paving', bump: 1 }),

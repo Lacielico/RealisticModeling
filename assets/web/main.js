@@ -26,11 +26,12 @@ renderer.shadowMap.type = tier === 'low' ? THREE.PCFSoftShadowMap : THREE.VSMSha
 renderer.toneMapping = plan.look.exactColour ? THREE.NeutralToneMapping : THREE.AgXToneMapping;
 
 U.live = !Q.has('still');
-const mood = setMood(plan.look, tier),
+const mood = setMood(plan.look, tier, plan.subject),
   scene = new THREE.Scene();
 renderer.toneMappingExposure = mood.exposure * (plan.look.exactColour ? 0.95 : 1.12);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.08, 900),
   made = await SCENES[plan.subject](scene, plan, mood, T, renderer);
+camera.layers.enable(1); // small ornaments that puddle mirrors leave out
 const sun = lightScene(scene, renderer, mood, T, made);
 const d = 'drift' in made ? made.drift : drifts(plan, T);
 if (d) {
