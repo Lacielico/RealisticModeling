@@ -38,7 +38,7 @@ This choice matters more than any single effect: a rich scene that stutters feel
 - **From nothing, for the web**: copy `assets/web/` into the project, run `npm install` there, put `plan.json` beside `index.html`, and serve the folder. It already builds landscape, lake, pond, river, waterfall, boat, plants, building, room, product and cloth scenes from the plan. Treat these as a tested starting point: change `lib/scenes.js` until it shows what the person asked for, not a stock scene. A product can load the person's own model: add `"model": "file.glb"` to the plan.
 - **A texture**: `python scripts/texture.py "old mossy stone wall" --out out/wall`
 
-Work in this order, because each step hides or exposes faults in the next: shapes and scale, light, materials with flaws, contact with the ground, air, movement, then the film finish. Most scenes that look fake have a light or material problem, and more detail does not fix that.
+Work in this order, because each step hides or exposes faults in the next: shapes and scale, light, materials with flaws, contact with the ground, air, movement, then the film finish. Most scenes that look fake have a light or material problem, and more detail does not fix that. Moving water that looks fake usually lacks its cause: build what it falls on or flows between first, then let the water follow it (`references/water.md`).
 
 Read only the guides the plan points to:
 

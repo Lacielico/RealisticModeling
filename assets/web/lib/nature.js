@@ -16,7 +16,7 @@ export const step = (a, b, x) => {
   const t = clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-function noise2(seed) {
+export function noise2(seed) {
   const r = rng(seed),
     P = new Uint8Array(512),
     G = [];
@@ -724,5 +724,5 @@ export function makeRiver(withFall) {
       }
       return m;
     };
-  return { dist, fall: withFall ? { x: 0.4, y: 6.2, z: -24, half: 3, reach: 2.2 } : null };
+  return { dist, fall: withFall ? { x: 0.4, y: 9, z: -24, half: 2.7 } : null };
 }

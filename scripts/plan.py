@@ -442,7 +442,7 @@ def scene_docs():
         "",
         "Numbers from one finished river scene with a waterfall, over eight camera places, as a guide to size: water filled 25 to 38 % of the picture. Of the water, reflection changed 91 to 97 %, ripples 12 to 45 %, the current 12 to 71 % and fish 3 to 6 %. Spray changed about 3 % of the whole picture beside the fall. Close to 0 % means the effect is hidden, too weak or not connected.",
         "",
-        "Not measured: caustics and translucency on their own in that scene, and the time each effect costs. The cost column in [all techniques](techniques.md) is a rough rank. Time them on your own device before calling one cheap.",
+        "Not measured: caustics and translucency on their own in that scene, and the time each effect costs. The cost column in [all techniques](techniques.md) is a rough rank. Time them on your own device before calling one cheap. One comparison, one run each: a finished waterfall view took 8.0 ms a frame with falling water and a stepped cliff, and 7.5 ms with a flat sheet, at 1920 x 1080 on an RTX 4070 laptop.",
         "",
     ]
     (ROOT / "references/scenes.md").write_text("\n".join(L), encoding="utf8", newline="\n")

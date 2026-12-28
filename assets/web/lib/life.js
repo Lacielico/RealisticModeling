@@ -341,44 +341,9 @@ export function makeFloaters(count, seed, { flow = null, height, around, spread 
   return im;
 }
 
-// ---------- waterfall ----------
-/** The falling sheet. lip: {x, y, z, half} top edge facing +z, reach: how far it lands from the rock. */
-export function makeFall(mood, { x, y, z, half, reach }) {
-  const g = new THREE.PlaneGeometry(1, 1, 24, 32),
-    P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) {
-    const u = P.getX(i) * 2,
-      v = 0.5 - P.getY(i);
-    P.setXYZ(
-      i,
-      x + u * half * (1 + v * 0.18),
-      y * (1 - v ** 2) + 0.06 - v * 0.1,
-      z - 0.7 + (v + 0.12) * reach + Math.cos(u * 1.4) * 0.25 + Math.sin(u * 7) * 0.08,
-    );
-  }
-  g.computeVertexNormals();
-  const m = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uNoise: U.uNoise, uTime: U.uTime },
-    vertexShader:
-      'varying vec2 u; varying vec3 w; void main(){ u = uv; vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `uniform float uTime; varying vec2 u; varying vec3 w; ${mood.glsl}
-void main(){ float d = 1. - u.y, y = pow(d, .62), t = uTime; float a = fbm(vec3(u.x * 4., y * 2.2 - t * .9, 1.), .01), b = fbm(vec3(u.x * 17., y * 2.8 - t * 1.25, 5.), .01), c = fbm(vec3(u.x * 48., y * 4. - t * 1.7, 9.), .01);
-  float s = a * .34 + b * .36 + c * .30, edge = smoothstep(0., .16, u.x + (b - .5) * .16) * smoothstep(1., .84, u.x + (c - .5) * .16), al = smoothstep(.30, .56, s * edge + edge * mix(.24, .13, d));
-  vec3 light = skyBase(vec3(0., .8, .6)) * .95 + mix(SUNC, vec3(1.), .55) * SUNK * .10 + .02; vec3 k = mix(vec3(.50, .62, .68), vec3(1.), smoothstep(.36, .64, b * .5 + c * .5)) * mix(.82, 1.12, smoothstep(.3, .7, c)) * light;
-  al *= .94; if (al < .02) discard; gl_FragColor = vec4(air(k, cameraPosition, w), al);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`,
-  });
-  const o = new THREE.Mesh(g, m);
-  o.renderOrder = 6;
-  return o;
-}
-/** Drops and mist. Each path is worked out on the graphics chip: y = y0 + v t - g t^2 / 2. Lives divide 8 s, so loops close. */
-export function makeSpray(mood, count, seed, { x, y, z, half, reach }) {
+// ---------- splashes and mist ----------
+/** Drops and mist. Each path is worked out on the graphics chip: y = y0 + v t - g t^2 / 2. Lives divide 8 s, so loops close. feet: where water lands [x, y, z], hits: where it strikes rock (both from makeCliff). The rock is behind, so water is thrown to +z. */
+export function makeSpray(mood, count, seed, { feet, hits }) {
   const r = rng(seed),
     O = [],
     V = [],
@@ -387,34 +352,32 @@ export function makeSpray(mood, count, seed, { x, y, z, half, reach }) {
       O.push(...o);
       V.push(...v);
       S.push(r(), life, size, soft);
-    },
-    foot = z - 0.7 + reach * 1.12;
+    };
   for (let i = 0; i < count; i++) {
     const k = i / count,
-      sx = (r() * 2 - 1) * half * 1.15;
-    if (k < 0.62) {
-      const a = (r() - 0.5) * 2.8,
-        s = 0.4 + r() * 1.7,
-        up = 1.5 + r() ** 2 * 3.8,
+      f = feet[(r() * feet.length) | 0],
+      h = hits.length ? hits[(r() * hits.length) | 0] : f;
+    if (k < 0.55) {
+      const a = (r() - 0.5) * 2.6,
+        s = 0.4 + r() * 1.5,
+        up = 1.3 + r() ** 2 * 3.4,
         life = 8 / Math.max(6, Math.round(8 / Math.min(1.33, (2 * up) / 9.8 + 0.08)));
-      put([x + sx, 0.03, foot + (r() - 0.3) * 0.8], [Math.sin(a) * s, up, Math.cos(a) * s], life, 0.008 + r() ** 3 * 0.02, 0);
-    } // splash crown
-    else if (k < 0.95) {
-      const f = r() * 0.8;
+      put([f[0] + (r() - 0.5) * 0.7, 0.03, f[2] + r() * 0.6], [Math.sin(a) * s, up, Math.cos(a) * s], life, 0.007 + r() ** 3 * 0.018, 0);
+    } // splash crown where it lands
+    else if (k < 0.93)
       put(
-        [x + sx, y * (1 - f * f), z - 0.6 + f * reach],
-        [(r() - 0.5) * 0.9, 0.2 + r() * 0.5, 0.5 + r() * 1.2],
-        8 / (6 + ((r() * 3) | 0)),
-        0.007 + r() ** 3 * 0.018,
+        [h[0] + (r() - 0.5) * 0.3, h[1], h[2] + 0.05],
+        [(r() - 0.5) * 1.6, 0.5 + r() * 1.5, 0.3 + r() * 1.1],
+        8 / (9 + ((r() * 4) | 0)),
+        0.006 + r() ** 3 * 0.014,
         0,
-      );
-    } // torn off the sheet
+      ); // thrown up where it strikes a ledge
     else
       put(
-        [x + sx * 1.3, 0.2 + r() * 1.2, foot + r() * 1.8],
-        [(r() - 0.5) * 0.7, 0.25 + r() * 0.45, 0.3 + r() * 0.6],
+        [f[0] + (r() - 0.5) * 2, 0.2 + r() * 1.2, f[2] + r() * 1.6],
+        [(r() - 0.5) * 0.6, 0.25 + r() * 0.45, 0.3 + r() * 0.6],
         8 / (2 + ((r() * 2) | 0)),
-        0.7 + r() * 1.1,
+        0.7 + r() * 1.2,
         1,
       ); // mist
   }

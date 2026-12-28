@@ -1,6 +1,6 @@
 # Water
 
-A water scene is a set. Always: reflection, depth colour with bending, waves, ripples, a wet shore, floating things that float, and caustics when the sun shines in. A river adds a current with drifting things. A waterfall adds foam, spray, mist and waves spreading from its foot. [What each scene needs](scenes.md) says what it looks like when one is missing.
+A water scene is a set. Always: reflection, depth colour with bending, waves, ripples, a wet shore, floating things that float, and caustics when the sun shines in. A river adds a current with drifting things. A waterfall adds a stepped cliff, falling water that breaks on it, foam, spray, mist and waves spreading from its foot. [What each scene needs](scenes.md) says what it looks like when one is missing.
 
 Order of importance: reflection, depth colour, shore, waves, then refraction and caustics.
 
@@ -34,8 +34,28 @@ In the shader, move ripples and foam along it in two copies half a cycle apart, 
 
 Foam: follow the water back in time and ask how long ago it was under the fall.
 
+## Falling water
+A waterfall looks fake for four reasons: one flat sheet with scrolling noise reads as wood grain; a smooth wall gives the water nothing to break on; the sheet has hard-cut edges; and no foam or mist rises where it lands. A better noise does not fix this. Build the cause instead, in this order:
+
+1. **Rock first.** A stepped cliff, see [shapes](shapes.md).
+2. **Drop streams over the lip and follow each one**, 60 steps a second: gravity, air drag that limits it to about 13 m/s, contact with the wall, a small bounce, sideways spread at each hit, and a push into the hollows. Record the path, how broken the water is, the hard hits, and where the rock gets wet.
+3. **Strands.** A soft ribbon along each path that turns to face the camera, mostly thin. Tie its noise to travel time, not to distance, so the pattern stretches as the water speeds up. Let it turn in whole steps per 8 s, so loops close. Tear it more toward the bottom, until dark rock shows between the strands. Give each strand its own brightness.
+4. **Drops.** Thousands, each reading its place from a texture of the paths, wandering further off after every hit, streaked along its speed.
+5. **Where it lands.** Splash and mist start from the recorded hits and landing points. Foam in the pool is stretched along the foot. Rock is dark and glossy where streams ran, moss grows at the damp edges, plants only on dry ledges.
+
+Pitfalls:
+- Limit the outward speed after a hit, or water shoots off the ledges in long arcs.
+- Leave out streams that wander more than 2 to 3 m sideways: they draw hooks. Smooth the corners of the rest.
+- Start each stream close to the lip, or it shows in the air behind it.
+- Shaded water under a strong sky turns bright blue. Mix the sky light halfway to grey.
+- If the hillside has a notch behind the fall, such as a river bed, set the height of the cliff yourself.
+- Too many opaque strands turn back into a white sheet. Remove some until you see rock.
+- Give new plants their own random numbers, or every other plant in the scene moves.
+
+`lib/falls.js` in the starter does all of this: `makeCliff(land, fall, seed)`, then `makeFalling(mood, cliff, seed)`. The paths are followed once, when the page opens; after that only the drawing costs time.
+
 ## Spray and mist (water particles)
-Work each path out in the vertex shader: `p = birth + v t - g t^2 / 2`. Three kinds: a crown of drops at the foot, drops torn off the sheet, and a few large soft clouds of mist. Lives divide the loop.
+Work each path out in the vertex shader: `p = birth + v t - g t^2 / 2`. Three kinds: a crown of drops where streams land, drops thrown up where they strike a ledge, and a few large soft clouds of mist. Lives divide the loop.
 - Stretch drops along their speed. Never draw one thinner than a pixel; fade it instead, or it flickers.
 - Drops 1 to 3 cm. Larger ones look like blobs.
 - Quads turned along their speed can face away and vanish: draw both sides.

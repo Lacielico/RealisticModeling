@@ -10,7 +10,7 @@ You describe what you want in everyday words. The skill works out the light, mat
 
 ![A river with a waterfall and a rowing boat, a lake at blue hour, and curtains moving in a room](docs/water.jpg)
 
-*Say "river" and the whole set comes along: reflection, bent light, ripples, current, foam, spray, wet banks and a boat that floats.*
+*Say "river" and the whole set comes along: reflection, bent light, ripples, current, wet banks and a boat that floats. Say "waterfall" and the water is dropped over a cracked cliff and breaks on its ledges.*
 
 ## Try saying
 
@@ -57,8 +57,8 @@ Tool documentation: [Codex](https://developers.openai.com/codex/skills), [Cursor
 ### What was tested
 
 - The installer: all folder layouts above, on Windows.
-- The effects: `effects.mjs` on the river, lake and curtain scenes. The same moment drawn twice differs by 0 %. In the river scene with a strong card, reflection changes 92 % of the water, the current 43 %, ripples 27 %, spray 22 % and fish 6 %.
-- The river scene ran at 51 frames a second on one laptop's built-in Intel graphics, in the light version. The time each single effect costs was not measured.
+- The effects: `effects.mjs` on the river, lake and curtain scenes. The same moment drawn twice differs by 0 %. In the river scene with a strong card, reflection changes 88 % of the water, the current 45 %, spray 34 %, ripples 19 % and fish 4 %. The cliff changes 55 % of the whole picture, the falling strands 14 % and the drops 7 %.
+- The river scene ran at 50 frames a second on one laptop's built-in Intel graphics, in the light version. The time each single effect costs was not measured.
 - Claude Code: the skill was built and its scripts and scenes were run there.
 - Codex 0.147: it lists the skill and picks it by itself for an everyday request. A full build in Codex has not been tested.
 - Cursor, Gemini CLI, GitHub Copilot and `npx skills`: set up from their documentation, not run.
@@ -96,7 +96,7 @@ node scripts/film.mjs assets/web out --seconds 8 --loop
 | `scripts/texture.py` | seamless texture sets, 12 materials |
 | `scripts/capture.mjs`, `effects.mjs`, `film.mjs`, `check_image.py` | stills, speed, on/off check of every effect, video, and checks |
 | `assets/web/` | Three.js starter: landscape, lake, river, waterfall, boat, plants, building, room, product, cloth |
-| `references/` | short guides with sources, [all 54 techniques](references/techniques.md), [what each scene needs](references/scenes.md), [the word list](references/plain-words.md) |
+| `references/` | short guides with sources, [all 56 techniques](references/techniques.md), [what each scene needs](references/scenes.md), [the word list](references/plain-words.md) |
 | `evals/` | example requests for testing the skill |
 
 ## Limits

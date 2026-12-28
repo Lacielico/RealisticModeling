@@ -8,7 +8,7 @@ Generated from `assets/scenes.json` by `python scripts/plan.py --write-docs`. Ed
 |---|---|---|
 | **Still water: lake, pond, pool** | Fresnel reflection, Refractive water, Gerstner and FFT waves, Caustics, Ripple simulation, Wetness and puddles, Buoyancy | Fish animation, Drifting particles, Complementary colour |
 | **River or stream** | all of still water, plus Flow map, Drifting particles | Water particles, Fish animation |
-| **Waterfall or fountain** | all of river or stream, plus Water particles, Volumetric light | Triplanar mapping |
+| **Waterfall or fountain** | all of river or stream, plus Stepped cliff, Falling water, Water particles, Volumetric light | Triplanar mapping |
 | **Sea and beach** | Fresnel reflection, Refractive water, Gerstner and FFT waves, Wetness and puddles, Buoyancy, Aerial perspective | Water particles, Caustics, Ripple simulation |
 | **Boat or anything floating** | all of still water, plus Buoyancy, Ripple simulation, Contact shadows | Spine modeling, Cloth simulation, Lantern light, Water particles |
 | **Forest, trees and grass** | Space colonization, with blossom, Instanced foliage and parts, Wind and plant animation, Subsurface scattering and translucency, Ambient occlusion, Aerial perspective | Volumetric light, Drifting particles, Spine modeling, Level of detail and impostors |
@@ -42,7 +42,9 @@ Generated from `assets/scenes.json` by `python scripts/plan.py --write-docs`. Ed
 
 **Waterfall or fountain**
 
-- Water particles: a white cloth that stops at the water.
+- Stepped cliff: a smooth wall gives the water nothing to break on.
+- Falling water: one flat sheet with sliding noise; it reads as wood grain.
+- Water particles: no foam or mist where it lands, so it stops like a cloth.
 - Volumetric light: no wet air, so the fall looks close and small.
 - Flow map: no foam trail and no waves spreading from the foot.
 
@@ -161,4 +163,4 @@ node scripts/effects.mjs assets/web out --gpu high --params "tier=high"
 
 Numbers from one finished river scene with a waterfall, over eight camera places, as a guide to size: water filled 25 to 38 % of the picture. Of the water, reflection changed 91 to 97 %, ripples 12 to 45 %, the current 12 to 71 % and fish 3 to 6 %. Spray changed about 3 % of the whole picture beside the fall. Close to 0 % means the effect is hidden, too weak or not connected.
 
-Not measured: caustics and translucency on their own in that scene, and the time each effect costs. The cost column in [all techniques](techniques.md) is a rough rank. Time them on your own device before calling one cheap.
+Not measured: caustics and translucency on their own in that scene, and the time each effect costs. The cost column in [all techniques](techniques.md) is a rough rank. Time them on your own device before calling one cheap. One comparison, one run each: a finished waterfall view took 8.0 ms a frame with falling water and a stepped cliff, and 7.5 ms with a flat sheet, at 1920 x 1080 on an RTX 4070 laptop.

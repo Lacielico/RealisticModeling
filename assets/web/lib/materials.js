@@ -20,11 +20,15 @@ vec4 pattern(vec3 p, float px, vec3 n){
   vec3 g = mix(vec3(.040,.072,.016), vec3(.125,.150,.036), a * .7 + b * .4), k = mix(vec3(.12,.105,.09), vec3(.30,.275,.245), b * .6 + c * .5), s = vec3(.27,.215,.15) * (.6 + b * .5 + c * .2); g = mix(g, vec3(.11,.08,.05), smoothstep(.62, .75, b)); return vec4(mix(mix(g, s, shore), k, rock), c * .05 + b * .10 * rock);
 #elif PAT == 7 // paving: joints between slabs
   vec2 q = p.xz / vec2(1.15, .72); q.x += mod(floor(q.y), 2.) * .5; vec2 i = floor(q), f = fract(q); float e = min(min(f.x, 1. - f.x) * 1.15, min(f.y, 1. - f.y) * .72), j = smoothstep(.006, .022, e), id = h31(vec3(i, 4.)), a = fbm(p * 1.4, px * 1.4), c = fbm(p * 22., px * 22.); return vec4(vec3((.68 + id * .34) * (.8 + a * .32 + c * .12)) * mix(vec3(.35,.32,.28), vec3(1), j), j * .014 + a * .012 + c * .003 + id * .003);
+#elif PAT == 8 // cracked cliff: strata, lichen, dark cracks, moss at the damp edges. vRock comes from makeCliff() in falls.js
+  float a = fbm(p * .45, px * .45), c = fbm(p * 2.4 + a, px * 2.4), f = fbm(p * 11., px * 11.), l = fbm(p * 1.1 + 31., px * 1.1), band = sin(p.y * 3.1 + a * 9. + p.x * .12) * .5 + .5, crack = smoothstep(.035, .0, abs(fbm(p * 1.3 + 9., px * 1.3) - .5));
+  vec3 k = mix(vec3(.15, .165, .19), vec3(.42, .42, .415), clamp(a * .9 + c * .8 - .38, 0., 1.)); k = mix(k, k * vec3(1.16, 1.02, .84), band * .4) * (.68 + .6 * f) * (.35 + .75 * vRock.y) * (1. - crack * .5); k = mix(k, vec3(.50, .50, .47), smoothstep(.56, .70, f * .4 + l * .6) * .4 * vRock.y);
+  float moss = smoothstep(.52, .76, n.y * .55 + l * .45 + (c - .5) * .8 + vRock.x * (1. - vRock.x) * .75); return vec4(mix(k, mix(vec3(.040, .066, .018), vec3(.15, .18, .05), f * .6 + c * .4), moss * .9), c * .05 + f * .018 - crack * .02 + moss * .01);
 #else
   return vec4(vec3(1.), 0.);
 #endif
 }`;
-const PAT = { none: 0, stone: 1, plaster: 2, wood: 3, metal: 4, cloth: 5, ground: 6, paving: 7 };
+const PAT = { none: 0, stone: 1, plaster: 2, wood: 3, metal: 4, cloth: 5, ground: 6, paving: 7, cliff: 8 };
 
 const WIND = /* glsl */ `
 uniform float uTime, uWind; uniform vec3 uScaleP; varying vec3 vP; varying vec3 vWN;
@@ -70,7 +74,7 @@ export function real(
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\n${WIND}${sway ? `uniform highp sampler3D uCloth; uniform vec2 uSize; vec3 hang(vec2 p){ vec2 k = vec2(p.x / uSize.x, -p.y / uSize.y); return texture(uCloth, vec3((k * vec2(${sway.A - 1}., ${sway.B - 1}.) + .5) / vec2(${sway.A}., ${sway.B}.), uTime / 8.)).xyz; }` : ''}`,
+        `#include <common>\n${WIND}${pattern === 'cliff' ? 'attribute vec2 aRock; varying vec2 vRock;' : ''}${sway ? `uniform highp sampler3D uCloth; uniform vec2 uSize; vec3 hang(vec2 p){ vec2 k = vec2(p.x / uSize.x, -p.y / uSize.y); return texture(uCloth, vec3((k * vec2(${sway.A - 1}., ${sway.B - 1}.) + .5) / vec2(${sway.A}., ${sway.B}.), uTime / 8.)).xyz; }` : ''}`,
       )
       .replace(
         '#include <beginnormal_vertex>',
@@ -79,6 +83,7 @@ export function real(
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        ${pattern === 'cliff' ? 'vRock = aRock;' : ''}
         mat4 rmI = mat4(1.);
         #ifdef USE_INSTANCING
           rmI = instanceMatrix;
@@ -92,7 +97,7 @@ export function real(
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n#define PAT ${PAT[pattern]}\nuniform float uWet, uAge, uTime, uCaus, uGlow, uCausK, uShore; uniform vec3 uScaleP; varying vec3 vP; varying vec3 vWN; vec4 pat; float puddle;`,
+        `#include <common>\n#define PAT ${PAT[pattern]}\nuniform float uWet, uAge, uTime, uCaus, uGlow, uCausK, uShore; uniform vec3 uScaleP; varying vec3 vP; varying vec3 vWN; vec4 pat; float puddle;${pattern === 'cliff' ? ' varying vec2 vRock;' : ''}`,
       )
       // leaves and grass keep their soft outward normal on both sides; flipping it would speckle the crown with black
       .replace(
@@ -109,7 +114,7 @@ export function real(
         float px = length(fwidth(vP)); vec3 wn = normalize(vWN); pat = pattern(vP, px, wn); diffuseColor.rgb *= pat.rgb;
         ${wear && pattern !== 'ground' ? 'float grime = fbm(vP * 1.9 + 40., px * 1.9), drip = fbm(vP * vec3(5., .5, 5.) + 70., px * 5.); diffuseColor.rgb *= 1. - uAge * .55 * smoothstep(.45, .75, grime * .6 + drip * .4);' : ''}
         ${wind === 'cloth' ? 'diffuseColor.rgb *= mix(vec3(.30, .32, .38), vec3(1.), smoothstep(.25, .98, abs(wn.z)));' : ''}
-        puddle = ${wet ? 'uWet * smoothstep(.75, .98, wn.y) * smoothstep(.50, .40, fbm(vP * .45 + 5., px))' : '0.'}; float wetK = ${wet ? 'uWet * mix(.75, 1., smoothstep(-.2, .7, wn.y))' : '0.'}; ${caustics != null ? 'wetK = max(wetK, uShore * smoothstep(.26, .06, vP.y / uScaleP.y - uCaus + (fbm(vP * 1.3, px) - .5) * .2));' : ''}`,
+        puddle = ${wet ? 'uWet * smoothstep(.75, .98, wn.y) * smoothstep(.50, .40, fbm(vP * .45 + 5., px))' : '0.'}; float wetK = ${wet ? 'uWet * mix(.75, 1., smoothstep(-.2, .7, wn.y))' : '0.'}; ${pattern === 'cliff' ? 'wetK = max(wetK, .72 * smoothstep(.04, .55, vRock.x + (fbm(vP * 2.4, px) - .5) * .3));' : ''} ${caustics != null ? 'wetK = max(wetK, uShore * smoothstep(.26, .06, vP.y / uScaleP.y - uCaus + (fbm(vP * 1.3, px) - .5) * .2));' : ''}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',

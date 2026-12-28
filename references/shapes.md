@@ -25,4 +25,13 @@ Get size right first. Work in metres and place something of known size (a door i
 - Use a lighter shape beyond about 20 m. For leaves: one seventh as many, three times larger.
 - Wave function collapse suits tiles with matching edges (streets, floors). It does not suit organic shapes.
 
+## A stepped cliff
+Ground made from a height map cannot stand upright: one step of the grid becomes a smooth, stretched wall. Describe a wall the other way round, by how far it stands out from a line, for each place along it and each height:
+- about four ledges, broken into pieces of 2 to 3 m that sit a little higher or lower and stand out more or less
+- large blocks of 2 m and small ones of 0.7 m from cell noise. Each has its own depth and tilt, with a dark crack around it. Bend the coordinates a little, or it looks like tiles
+- fine noise last, and rock worn smoother where water runs
+- keep it in front of the old hillside at every height, and let it sink into the hill at both ends
+- save how open each point is to the sky (its depth against the average around it) in the mesh, and darken cracks with it. This holds up from every distance and costs nothing
+- plants only where a ledge is flat enough and dry
+
 Sources: [erosion, Sebastian Lague](https://github.com/SebLague/Hydraulic-Erosion), [space colonization, Runions and others](http://algorithmicbotany.org/papers/colonization.egwnp2007.html), [shape grammar, Müller and others](https://peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf), [wave function collapse](https://github.com/mxgmn/WaveFunctionCollapse), [instanced vegetation, GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis).

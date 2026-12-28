@@ -7,7 +7,7 @@ import { SWELL, swellSize } from './life.js';
 /**
  * land: optional {tex, size} height map in metres, which gives the depth. mode 'puddle' shows only in patches.
  * bend: draw what lies below first, then read it through the ripples (needs one more scene pass; off on weak devices, where the bed shows by blending).
- * ripples: a Ripples object. flow: a map from solveFlow(). fall: where a waterfall lands. All three are in life.js.
+ * ripples: a Ripples object. flow: a map from solveFlow(). fall: where a waterfall lands. From life.js and falls.js.
  */
 export function makeWater(
   mood,
@@ -39,7 +39,7 @@ export function makeWater(
       vertexShader:
         'uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; void main(){ vR = textureMatrix * vec4(position, 1.); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse, tLand; uniform float uTime, uWind, uLand, uCalm, uWet, uK; uniform vec3 uTint, uFall; uniform vec4 uOn, uRip, uCam; uniform sampler2D tRip, tFlow, tBed, tDeep; uniform float uFlow, projectionK, uSwell; varying vec4 vR; varying vec3 vW;
+uniform sampler2D tDiffuse, tLand; uniform float uTime, uWind, uLand, uCalm, uWet, uK; uniform vec3 uTint, uFall; uniform vec4 uOn, uRip, uCam; uniform sampler2D tRip, tFlow, tBed, tDeep; uniform float uFlow, projectionK, uSwell, uFoot; varying vec4 vR; varying vec3 vW;
 ${mood.glsl}
 ${SWELL}
 vec2 fine(vec3 q, float px, float e){ float n = fbm(q, px); return vec2(fbm(q + vec3(e, 0., 0.), px) - n, fbm(q + vec3(0., e, 0.), px) - n) / e; }
@@ -72,7 +72,7 @@ void main(){
   #ifdef PUDDLE
     float m = smoothstep(.505, .41, fbm(vec3(p.x, vW.y, p.y) * .45 + 5., .01)) * uK; float al = clamp(F * 2.2 + .10, 0., .92) * m; gl_FragColor = vec4(R + glint * m, al);
   #else
-    F *= smoothstep(0., .02 + 3. * fwidth(depth), depth); /* no thin bright line along far shores */ vec4 under = vec4(0.); float path = depth / max(V.y, .22);
+    F *= smoothstep(0., .02 + 3. * fwidth(depth), depth); /* no thin bright line along far shores */ vec3 foamC = skyBase(vec3(0., .6, .0)) * .9; foamC = mix(foamC, vec3(dot(foamC, vec3(.3, .55, .15))), .5) + mix(SUNC, vec3(1.), .4) * SUNK * .06; vec4 under = vec4(0.); float path = depth / max(V.y, .22);
     #ifdef BEND
       // look through the surface: the real bed, stems and fish, moved by the ripples. A sample in front of the water is refused, or the bank would smear in
       { float zw = 1. / gl_FragCoord.w; vec2 sp = gl_FragCoord.xy / uCam.zw; float z0 = zAt(sp); vec2 of = (sw * far + rs * .45 + g / uCalm * .35) * -min(path, 1.6) * projectionK * .55 / zw * uOn.y; float z1 = zAt(sp + of); if (z1 < zw) { of = vec2(0.); z1 = z0; }
@@ -82,12 +82,12 @@ void main(){
     vec3 body = uTint * (skyBase(vec3(0., 1., 0.)) * .55 + SUNC * SUNK * .10 * max(SUN.y, .1)); vec3 c = mix(body * a, R, F) + glint; float al = clamp(a + F * (1. - a), 0., 1.);
     float foam = smoothstep(.10, .0, depth + (n0 - .5) * .24 + sin(uTime * .7854 + p.x * .3) * .015) * .35;
     #ifdef FLOW
-      { float fn = mix(fbm(vec3(ea * 2.6, 3.), px), fbm(vec3(eb * 2.6 + 5.1, 3.), px), pk), old = smoothstep(.06, .6, fm.z) * uOn.w; foam = max(foam, old * smoothstep(.70 - old * .32, .86 - old * .32, fn + .12) * .8); if (uFall.z > 0.) foam = max(foam, smoothstep(3.4, .8, length((p - uFall.xy) / vec2(uFall.z, 1.) * vec2(3., 1.)) + (fn - .5) * 3.) * .85); }
+      { float fn = mix(fbm(vec3(ea * 2.6, 3.), px), fbm(vec3(eb * 2.6 + 5.1, 3.), px), pk), old = smoothstep(.06, .6, fm.z) * uOn.w; foam = max(foam, old * smoothstep(.70 - old * .32, .86 - old * .32, fn + .12) * .8); if (uFall.z > 0.) foam = max(foam, smoothstep(.26, .74, exp(-max(length((p - uFall.xy) * vec2(.42, 1.)) - 1., 0.) * .55) * (.50 + fn)) * uFoot * .85); }
     #endif
     foam *= smoothstep(70., 18., dist);
-    c = mix(c, skyBase(vec3(0., .6, .0)) * .9 + SUNC * SUNK * .06, foam); al = max(al * smoothstep(0., .16, depth), foam);
+    c = mix(c, foamC, foam); al = max(al * smoothstep(0., .16, depth), foam);
     #ifdef BEND
-      vec3 seen = under.rgb * trans + uTint * (skyBase(vec3(0., 1., 0.)) * .55 + SUNC * SUNK * .10 * max(SUN.y, .1)) * a; c = mix(mix(seen, R, F) + glint, skyBase(vec3(0., .6, .0)) * .9 + SUNC * SUNK * .06, foam); c = mix(under.rgb, c, smoothstep(.0, .10 + 3. * fwidth(depth), max(depth, foam * .1))); al = 1.;
+      vec3 seen = under.rgb * trans + uTint * (skyBase(vec3(0., 1., 0.)) * .55 + SUNC * SUNK * .10 * max(SUN.y, .1)) * a; c = mix(mix(seen, R, F) + glint, foamC, foam); c = mix(under.rgb, c, smoothstep(.0, .10 + 3. * fwidth(depth), max(depth, foam * .1))); al = 1.;
     #endif
     gl_FragColor = vec4(c, al); gl_FragColor.rgb = air(gl_FragColor.rgb, cameraPosition, vW);
   #endif
@@ -118,12 +118,13 @@ void main(){
     uRip: ripples?.view ?? { value: new THREE.Vector4(0, 0, 1, 1) },
     tFlow: { value: flow?.tex ?? null },
     uFlow: { value: flow?.size ?? 1 },
-    uFall: { value: fall ? new THREE.Vector3(fall.x, fall.z - 0.7 + fall.reach * 1.12, fall.half) : new THREE.Vector3() },
+    uFall: { value: fall ? new THREE.Vector3(fall.x, fall.z, fall.half) : new THREE.Vector3() },
     tBed: { value: null },
     tDeep: { value: null },
     uCam: { value: new THREE.Vector4(0.1, 900, 1, 1) },
     projectionK: { value: 1 },
     uSwell: swellSize,
+    uFoot: { value: 1 },
   });
   const mirror = mesh.onBeforeRender,
     under = bend ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 }) : null,
@@ -156,6 +157,7 @@ void main(){
     FX.reflection = (k) => (on.x = +k);
     if (bend) FX.bending = (k) => (on.y = +k);
     if (ripples) FX.ripples = (k) => (on.z = +k);
+    if (fall) FX.poolFoam = (k) => (m.uniforms.uFoot.value = +k);
     if (flow) FX.current = (k) => (on.w = +k);
     FX.water = (k) => (mesh.visible = k);
   }

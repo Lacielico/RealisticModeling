@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOODS, U, FX } from './core.js';
 import { real, glowing } from './materials.js';
 import { makeWater } from './water.js';
-import { Ripples, solveFlow, makeFloaters, makeFall, makeSpray, makeBoat, afloat, swell, swellSize, hangCloth } from './life.js';
+import { Ripples, solveFlow, makeFloaters, makeSpray, makeBoat, afloat, swell, swellSize, hangCloth } from './life.js';
+import { makeCliff, makeFalling } from './falls.js';
 import { Grammar, box } from './build.js';
 import { rng, step, makeLand, growTree, barkOf, leavesOf, scatter, blade, flower, rock, makeFish, makeDrift, makeRiver } from './nature.js';
 
@@ -74,15 +75,18 @@ function nature(scene, plan, mood, T, renderer) {
   while (!dry && shore > -10 && L.at(0, shore) > 0.12) shore -= 0.25;
   const eye = V(0, Math.max(L.at(0, shore + 5), 0.3) + (pond ? 3.1 : river ? 2.3 : close ? 1.35 : 1.55), shore + 5);
   let fishes = null;
+  // the rock comes first: the water, the current, the plants and the trees all depend on it
+  const cliff = river?.fall ? makeCliff(L.at, river.fall, seed, { streams: T.post ? 760 : 260, fine: T.post }) : null,
+    ground = (x, z) => (cliff?.inside(x, 0.2, z) ? 1 : L.at(x, z));
   const has = (k) => plan.techniques.includes(k),
     moving = []; // things to update for each moment
   if (!dry) {
     const size = L.size * 0.6,
       fall = river?.fall ?? null,
-      foot = fall ? [fall.x, fall.z - 0.7 + fall.reach * 1.12] : [-7, -62],
+      foot = cliff ? [cliff.foot.x, cliff.foot.z + 0.6] : [-7, -62],
       flow =
         river && has('flowmap')
-          ? solveFlow(L.at, {
+          ? solveFlow(ground, {
               size,
               from: fall ? [[...foot, 3.5, 1]] : [[4, -90, 9, 1]],
               to: [size / 2 - 4, 6, 14],
@@ -115,7 +119,7 @@ function nature(scene, plan, mood, T, renderer) {
       has('particles') || has('flowmap')
         ? makeFloaters(Math.round(T.bits / (river ? 6 : 12)), seed + 9, {
             flow,
-            height: (x, z) => (boat && Math.hypot(x - boat.position.x, z - boat.position.z) < 2 ? 1 : L.at(x, z)),
+            height: (x, z) => (boat && Math.hypot(x - boat.position.x, z - boat.position.z) < 2 ? 1 : ground(x, z)),
             around: [river ? 3 : 0, shore - 7],
             spread: river ? 13 : 8,
             color: /sakura|blossom|cherry|romantic|petal|rose/i.test(q) ? '#f1c6d0' : '#b9853f',
@@ -152,11 +156,20 @@ function nature(scene, plan, mood, T, renderer) {
       moving.push((t) => rings.to(t, eye.x, shore - 9));
     }
     if (fall) {
-      const f = makeFall(mood, fall);
-      scene.add(f);
-      FX.fallingSheet = (on) => (f.visible = on);
+      const wall = new THREE.Mesh(
+        cliff.geometry,
+        real({ color: '#ffffff', roughness: 0.88 }, { pattern: 'cliff', bump: 1.2, wear: false, caustics: 0 }),
+      );
+      wall.castShadow = wall.receiveShadow = true;
+      scene.add(wall);
+      FX.steppedCliff = (on) => (wall.visible = on);
+      scene.userData.falls = cliff.info;
+      const { strands, drops } = makeFalling(mood, cliff, seed, { drops: T.post ? 26000 : 4000 });
+      scene.add(strands, drops);
+      FX.fallingStrands = (on) => (strands.visible = on);
+      FX.fallingDrops = (on) => (drops.visible = on);
       if (has('spray')) {
-        const p = makeSpray(mood, T.post ? 7600 : 1200, seed + 4, fall);
+        const p = makeSpray(mood, T.post ? 9000 : 1300, seed + 4, cliff);
         scene.add(p);
         FX.spray = (on) => (p.visible = on);
       }
@@ -170,7 +183,7 @@ function nature(scene, plan, mood, T, renderer) {
         bend: T.post && has('water'),
         ripples: rings,
         flow,
-        fall,
+        fall: cliff?.foot,
       }),
     );
     FX.wetShore = (on) => (U.uShore.value = +on);
@@ -213,6 +226,7 @@ function nature(scene, plan, mood, T, renderer) {
         y < 0.7 ||
         y > 17 ||
         L.slope(x, z) > 0.62 ||
+        cliff?.inside(x, y, z, 0.8) ||
         (forest ? Math.abs(x + Math.sin(z * 0.12) * 2) < 2.4 : Math.abs(x) < 7 + (eye.z - z) * 0.12 && z > -4) ||
         z > eye.z + 3
       )
@@ -299,22 +313,24 @@ function nature(scene, plan, mood, T, renderer) {
     { color: snow ? '#a9adb2' : '#8f8a80', roughness: 0.86 },
     { pattern: 'stone', scale: 1.6, bump: 1.2, caustics: dry ? null : 0 },
   );
-  if (river?.fall)
+  if (cliff) {
+    // tufts on the dry ledges and along the top
+    const each = T.post ? 26 : 10,
+      tuft = cliff.perches;
     scatter(
-      rock(seed + 9),
-      stone,
-      T.post ? 260 : 90,
+      blade(3),
+      gm,
+      tuft.length * each,
       seed + 66,
       (i, r) => {
-        const f = river.fall,
-          u = r() * 2 - 1,
-          x = f.x + Math.sign(u) * (f.half * 0.95 + Math.abs(u) ** 1.7 * 19),
-          y = r() * f.y * 1.02,
-          s = 0.45 + r() ** 2 * 1.5;
-        return { p: [x, y, f.z - 0.4 - (y / f.y) * 1.2 + r() * 0.5], s, tilt: 0.7 };
+        const p = tuft[(i / each) | 0],
+          a = r() * TAU,
+          d = r() * 0.32;
+        return { p: [p[0] + Math.cos(a) * d * 1.3, p[1], p[2] + Math.sin(a) * d * 0.5], s: [1.7, 0.22 + r() * 0.4, 1.7], tilt: 1.1 };
       },
-      { scene, shadow: true },
+      { scene, tint: 0.3 },
     );
+  }
   for (let k = 0; k < 3; k++)
     scatter(
       rock(seed + k),
@@ -339,7 +355,7 @@ function nature(scene, plan, mood, T, renderer) {
           center: [river ? -1.4 : 0, shore - (river ? 5.5 : 4.2)],
           spread: river ? 3 : 2.8,
           depth: [-0.4, -0.14],
-          size: 1.05,
+          size: river ? 0.75 : 1.05,
         })
       : null;
   if (fish) {

@@ -43,8 +43,12 @@ CASES = {
     "a rowing boat on a calm lake at blue hour": dict(
         subject="water", light="bluehour", t="+buoyancy +ripplesim +bluehour +complementary -flowmap -spray -caustics"
     ),
-    "video of a waterfall in the jungle": dict(subject="water", output="video", t="+flowmap +spray +caustics +trees +sss"),
-    "river with fish and flowers on the bank": dict(subject="water", t="+flowmap +spine +creatures +particles"),
+    "video of a waterfall in the jungle": dict(
+        subject="water", output="video", t="+cliff +fallingwater +flowmap +spray +caustics +trees +sss"
+    ),
+    "river with fish and flowers on the bank": dict(
+        subject="water", t="+flowmap +spine +creatures +particles -fallingwater -cliff"
+    ),
     "white curtains blowing in a hotel room": dict(subject="interior", t="+clothsim -flowmap"),
     "picture of a paper wedding invitation with a gold wax seal": dict(subject="product", t="+detailnormal +contact -water"),
     "wedding invitation website with a river and a boat": dict(subject="water", output="web", t="+flowmap +buoyancy"),
