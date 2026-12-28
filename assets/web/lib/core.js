@@ -9,6 +9,8 @@ export const U = {
   uGlow: { value: 1 },
   uCausK: { value: 1 },
   uShore: { value: 1 },
+  uDither: { value: 0 }, // changes for every sample of a film frame, so dither patterns average away
+  sample: 0, // which sample of the frame is being drawn
 };
 /** Switches for testing: FX.name(false) turns one effect off. scripts/effects.mjs uses them to prove that each one reaches the picture. */
 export const FX = {};

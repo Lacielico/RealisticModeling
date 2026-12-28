@@ -11,14 +11,14 @@
 | Fresh snow | 235-245 | 0.6-0.8 | 0 |
 | Metals | 170-250, tinted for gold and copper | 0.15-0.45 | 1 |
 
-These are working ranges. Pure black and pure white break bounced light. Metalness is 0 or 1; values between belong only to dirt at the border.
+These are working ranges. Real things are never pure black or pure white, and light bouncing between such surfaces looks wrong. Metalness is 0 or 1; values between belong where dirt or rust thins out.
 
 ## Flaws, the step most often skipped
 - Vary roughness at three sizes: hand (smudges), finger (wear), grain. Reflections should change as the camera moves.
 - Dirt gathers in creases and under edges. Wear sits on raised edges and where hands go. Amount follows the age in the plan: 0.1 new, 0.4 used, 0.8 old.
 - Work patterns out in 3D from the position in metres. They do not stretch, and they do not repeat.
 - Fade each noise layer out before it gets smaller than a pixel, and turn the lost bumps into roughness. This stops shimmer.
-- If noise comes from a texture, blend the neighbours in the shader. The chip's own filter has 256 steps, and bumps made from it show as little stairs.
+- If noise comes from a texture, blend the neighbours in the shader. Many chips blend in only 256 steps, and bumps made from it show as little stairs.
 
 ## Special surfaces
 - **Clearcoat**: a glossy layer over a rough one. Lacquer, car paint, glazed cups.

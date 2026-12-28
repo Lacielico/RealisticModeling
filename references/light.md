@@ -26,7 +26,7 @@ The starter's values are in `assets/web/lib/core.js` (`MOODS`).
 
 ## Lamps and lanterns
 - Three parts: a surface that glows, a real light that falls off with distance, and a faint halo. Keep the glowing surface below full white, or its colour disappears.
-- Two to four real lights are enough. Let the rest only glow. In WebGL every extra light makes every material slower to start: ten lights stopped a test page from starting, four worked.
+- Two to four real lights are enough. Let the rest only glow. In Three.js with WebGL every extra light makes every material slower to start: on one test computer ten lights stopped a page from starting and four worked. Engines with clustered lighting handle more, but shadows stay expensive.
 - Put one of those lights where it reaches the wall behind it.
 - Colour about 2700 K for warm lamps. If the whole room turns orange, make the lamps paler.
 

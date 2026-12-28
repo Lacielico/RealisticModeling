@@ -15,6 +15,7 @@ WORDS = json.loads((ROOT / "assets/words.json").read_text(encoding="utf8"))
 TECH = json.loads((ROOT / "assets/techniques.json").read_text(encoding="utf8"))["techniques"]
 BY = {t["id"]: t for t in TECH}
 MAP = json.loads((ROOT / "assets/scenes.json").read_text(encoding="utf8"))
+LINKS = json.loads((ROOT / "assets/links.json").read_text(encoding="utf8"))["links"]
 SCENE = {s["id"]: s for s in MAP["scenes"]}
 
 ALWAYS = ["pbr", "imperfection", "fresnel", "gi", "ao", "tonemap", "color", "taa", "bluenoise", "finish"]
@@ -46,6 +47,8 @@ BUDGET = {
     "high": {"points": 34, "limits": "5M triangles, 400 draw calls, shadows at 2048-4096, pixel ratio at most 2, 60 fps"},
     "film": {"points": 999, "limits": "no live limit; keep one frame under about 2 s so test renders stay quick"},
 }
+GAME = ["frametime", "warmup", "grounding", "readable"]  # every game needs these before anything pretty
+ENGINES = {"unity": "Unity", "unreal": "Unreal", "godot": "Godot"}
 NO = r"(?<![\w-])(?:not|no|without|never|don't|dont|avoid|less|jangan|tanpa|tidak)"
 LIGHT = {
     "golden": "low warm sun, long soft shadows, hazy air",
@@ -143,7 +146,7 @@ def plan(text, subject=None, output=None, device=None):
     devs = [h for h in hits(place, WORDS["device"]) if not h[3]]
 
     # Output first: words such as "texture" name both a subject and an output.
-    order = ["textures", "video", "background", "image", "web"]
+    order = ["textures", "video", "background", "image", "game", "web"]
     if not output:
         ids = [h[2]["id"] for h in outs]
         output = next((o for o in order if o in ids), None)
@@ -183,7 +186,7 @@ def plan(text, subject=None, output=None, device=None):
     want_device = [h[2]["id"] for h in devs]
     if not device:
         device = "high" if "high" in want_device else "low"
-        if not want_device and output in ("web", "background"):
+        if not want_device and output in ("web", "background", "game"):
             guessed.append("device: assumed phones and ordinary laptops must cope")
 
     for _, phrase, e, negated in hits(mask(low, WORDS["device"], several), WORDS["feel"]):
@@ -232,8 +235,19 @@ def plan(text, subject=None, output=None, device=None):
         use.remove("caustics")  # they are focused sunlight
     if look.get("exactColour") and "complementary" in use:
         use.remove("complementary")
+    if output == "game":
+        outside = subject in ("landscape", "water", "plants", "building") or "landscape" in also
+        use = [
+            t for t in use if t not in ("dof", "motionblur", "taa", "finish")
+        ]  # they hide what the player looks for; upscaling smooths edges
+        use += ["upscale", "probes", "culling", "overdraw"] + (["impostor", "cascades"] if outside else [])
+        use += ["manylights"] if look["light"] in ("night", "bluehour", "cozy") else []
+        use += ["streaming"] if re.search(r"\b(open world|huge|endless|large world|big world)\b", low) else []
+        use = [t for t in dict.fromkeys(GAME + use) if t not in drop]
     if output == "video" and "motionblur" not in use:
         use.append("motionblur")
+    if output in ("video", "image", "background"):
+        use.append("manysamples")
     if output == "background" and "dof" in use:
         use.remove("dof")
     if output != "textures" and "golden" not in use:
@@ -244,6 +258,8 @@ def plan(text, subject=None, output=None, device=None):
     rich = weight > 16
     if output in ("video", "image"):
         how, tier = "film", "film"
+    elif output == "game":
+        how, tier = "play", device
     elif output == "textures":
         how, tier = "files", "film"
     elif output == "background":
@@ -254,7 +270,7 @@ def plan(text, subject=None, output=None, device=None):
         how, tier = "live", device
 
     used, left, cut = [], BUDGET[tier]["points"], []
-    rank = {t: i for i, t in enumerate(ALWAYS + add + must + use)}
+    rank = {t: i for i, t in enumerate((GAME if output == "game" else []) + ALWAYS + add + must + use)}
     for t in sorted(use, key=lambda t: rank[t]):
         c = cost(t, tier)
         if c <= left and not (tier != "film" and BY[t][tier].startswith("skip")):
@@ -276,6 +292,8 @@ def plan(text, subject=None, output=None, device=None):
         "must_have": [t for t in must if t in used],
         "techniques": used,
         "baked_or_skipped": cut,
+        **({"play": "walk"} if how == "play" and subject in ("landscape", "water", "plants") else {}),
+        **({"engine": e} if (e := next((v for k, v in ENGINES.items() if re.search(rf"\b{k}\b", low)), None)) else {}),
         "limits": BUDGET["low" if how in ("film-loop", "film-with-live") else tier]["limits"],
         "understood": understood,
         "guessed": guessed,
@@ -288,6 +306,7 @@ HOW = {
     "film-loop": "Render a perfect loop once at full quality and play it as a video. Phones then show the same picture as a strong PC.",
     "film-with-live": "Play a pre-rendered HD film on phones and ordinary laptops, and run live 3D only on strong graphics cards. This scene is too heavy to run live everywhere.",
     "live": "Run it live in the browser within the limits below.",
+    "play": "Run it live as a game. Steady speed and seeing clearly come before beauty; add effects only while the frame budget holds.",
     "files": "Make image files: colour, normal, roughness, height, occlusion and metalness.",
 }
 
@@ -303,6 +322,22 @@ def steps(p):
         "copy assets/web and adapt it, or build in the user's own project",
         "scripts/capture.mjs takes full-size stills and reads the frame rate and graphics chip",
     ]
+    if p["how"] == "play":
+        first = (
+            "copy assets/web; the plan's play setting makes the scene walkable"
+            if p.get("play")
+            else "build one small room or corner that can be played"
+        )
+        if p.get("engine"):
+            first = f"build in {p['engine']} with its own features; references/games.md has the names"
+        return [
+            first,
+            "make moving, stopping and seeing work with plain grey shapes",
+            "set the frame budget from references/games.md and measure on the weakest device: average, slowest 1 in 100, worst",
+            "add light and materials, then effects one at a time, and measure after each",
+            "scripts/play.mjs walks through a web scene with real key presses and reports speed, hiccups and floating feet",
+            "check in greyscale and in the darkest place that the important things still stand out",
+        ]
     if p["must_have"]:
         s.append("scripts/effects.mjs switches each effect off and on and shows that it really reaches the picture")
     if p["how"] in ("film", "film-loop", "film-with-live"):
@@ -312,6 +347,17 @@ def steps(p):
             + (" and checks the loop seam" if p["how"] != "film" else ""),
         ]
     return s + ["fix the biggest visible problem, then repeat from the stills"]
+
+
+def together(p):
+    """The links that matter for this plan: conflicts first, then what must come first, then what strengthens what."""
+    world = "game" if p["how"] == "play" else "film" if p["tier"] == "film" else "web"
+    use = set(p["techniques"])
+    found = [x for x in LINKS if world in x["for"] and {x["a"], x["b"]} <= use]
+    return sorted(found, key=lambda x: ("conflicts", "first", "multiplies").index(x["kind"]))[:9]
+
+
+SAY = {"first": "before", "multiplies": "strengthens", "conflicts": "fights with"}
 
 
 def show(p):
@@ -335,6 +381,14 @@ def show(p):
     ]
     L += ["", "## Techniques and settings", "| What it does for the picture | Technique | Setting | Guide |", "|---|---|---|---|"]
     L += [f"| {BY[t]['name']} | {BY[t]['tech']} | {BY[t][p['tier']]} | references/{BY[t]['read']}.md |" for t in p["techniques"]]
+    links = together(p)
+    if links:
+        L += ["", "## How these work together"]
+        L += [
+            f"- {BY[x['a']]['name']} {SAY[x['kind']]} {BY[x['b']]['name'][0].lower() + BY[x['b']]['name'][1:]}: {x['why']}."
+            for x in links
+        ]
+        L += ["", "More in references/together.md."]
     if p["scenes"]:
         L += [
             "",
@@ -406,6 +460,7 @@ def docs():
         ("motion", "Movement"),
         ("finish", "Camera and finish"),
         ("web-and-video", "Speed"),
+        ("games", "Games"),
     ):
         L += [
             f"## {title}",
@@ -418,7 +473,60 @@ def docs():
             for t in TECH
             if t["read"] == g
         ] + [""]
+    L += [
+        "## Tested or not",
+        "",
+        'These newer entries say whether the starter in this skill really runs them. "no" means: taken from the linked source, not tried here.',
+        "",
+    ]
+    L += ["| Technique | Tested here |", "|---|---|"] + [f"| {t['tech']} | {t['tested']} |" for t in TECH if "tested" in t] + [""]
     (ROOT / "references/techniques.md").write_text("\n".join(L), encoding="utf8", newline="\n")
+
+
+def link_docs():
+    L = [
+        "# How techniques work together",
+        "",
+        "Generated from `assets/links.json` by `python scripts/plan.py --write-docs`. Edit the JSON, not this file. `plan.py` prints the lines that matter for one request.",
+        "",
+        "## Choose the road first",
+        "",
+        "Ask whether people will see a rendered film or live drawing. It decides which techniques you can afford, so settle it before building.",
+        "",
+        "| | Film or loop | Live web page | Game |",
+        "|---|---|---|---|",
+        "| Time for one frame | seconds | about 16 ms, often on a phone | 16 or 33 ms, shared with the game itself |",
+        "| Smooth edges | 12-16 averaged samples | 4x MSAA | upscaling from the engine, or MSAA |",
+        "| Soft shadows | one point on the sun per sample | filtered shadow picture | cascades, few lamps with shadows |",
+        "| Bounced light | baked, or path traced | baked, or sky plus ground colour | probes, or the engine's own system |",
+        "| Focus and motion blur | from the samples | focus only on products | off, or the player's choice |",
+        "| See-through layers | as many as needed | few, small | strict limit |",
+        "| Movement | depends only on the time, so it can loop | the same | fixed steps, depends on the player |",
+        "| Judge by | full-size stills, then the film | stills, plus speed on a weak chip | playing: slowest 1 in 100 frames, and can I see it? |",
+        "",
+        "## Order of work",
+        "",
+        "sizes and outlines, camera, light, materials, contact, air, movement, finish. In a game: moving and seeing with grey shapes first, then the same list, measuring after each step.",
+        "",
+        "Framing beats detail: give every view one thing near, one subject and one far outline. An empty middle, such as open water, needs an island, a lamp or a hanging branch, not more ripples.",
+        "",
+    ]
+    for kind, title, head in (
+        ("first", "What must come first", "First | Then"),
+        ("multiplies", "What makes something else stronger", "This | Strengthens"),
+        ("conflicts", "What fights, and what to do", "This | Against"),
+    ):
+        L += [f"## {title}", "", f"| {head} | Why | For | Known from |", "|---|---|---|---|---|"]
+        L += [
+            f"| {BY[x['a']]['tech']} | {BY[x['b']]['tech']} | {x['why']} | {', '.join(x['for'])} | {x['proof']} |"
+            for x in LINKS
+            if x["kind"] == kind
+        ] + [""]
+    L += [
+        '"Tested here" was checked in the starter of this skill. "Seen in a finished film" was judged on full-size pictures of another project. "Source" is in the link of the technique. "Reasoned" is sensible but nobody tested it here.',
+        "",
+    ]
+    (ROOT / "references/together.md").write_text("\n".join(L), encoding="utf8", newline="\n")
 
 
 def scene_docs():
@@ -476,7 +584,8 @@ def main():
     if o.write_docs:
         docs()
         scene_docs()
-        print("wrote references/plain-words.md, references/techniques.md and references/scenes.md")
+        link_docs()
+        print("wrote references/plain-words.md, techniques.md, scenes.md and together.md")
         return
     if o.words:
         for e in WORDS["feel"]:

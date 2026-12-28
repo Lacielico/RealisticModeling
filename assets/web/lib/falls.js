@@ -396,27 +396,42 @@ export function makeFalling(mood, cliff, seed, { drops: count = 26000 } = {}) {
   ])
     g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
   g.setIndex(ix);
-  const strands = new THREE.Mesh(
-    g,
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: { uTime: U.uTime, tN: { value: strandNoise() } },
-      vertexShader:
-        'attribute vec3 aT, aB; attribute vec4 aA; varying vec4 a; varying vec3 b, w; void main(){ a = aA; b = aB; vec3 v = normalize(cameraPosition - position), s = normalize(cross(normalize(aT + vec3(0., -1e-4, 0.)), v)); w = position + s * aA.x * aA.z; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-      fragmentShader: `uniform float uTime; uniform sampler2D tN; varying vec4 a; varying vec3 b, w; ${mood.air} ${wash}
+  // two layers: a darker, bluer, even sheet first, then white crests with real gaps on top. One layer alone averages to flat grey-white
+  const noise = strandNoise(),
+    layer = (sheet) =>
+      new THREE.Mesh(
+        g,
+        new THREE.ShaderMaterial({
+          defines: sheet ? { SHEET: 1 } : {},
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          uniforms: { uTime: U.uTime, tN: { value: noise } },
+          vertexShader:
+            'attribute vec3 aT, aB; attribute vec4 aA; varying vec4 a; varying vec3 b, w; void main(){ a = aA; b = aB; vec3 v = normalize(cameraPosition - position), s = normalize(cross(normalize(aT + vec3(0., -1e-4, 0.)), v)); w = position + s * aA.x * aA.z; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
+          fragmentShader: `uniform float uTime; uniform sampler2D tN; varying vec4 a; varying vec3 b, w; ${mood.air} ${wash}
 void main(){
   // the pattern is tied to travel time, not to distance, so it stretches as the water speeds up; whole turns in 8 s
   float v = (a.y - uTime) * .125, x = a.x * a.z, k = a.w * 17.; float n1 = texture2D(tN, vec2(k + x * .3, v + a.w)).r, n2 = texture2D(tN, vec2(k * 1.7 + x * 1.1, v * 3. + a.w * 3.)).r, n3 = texture2D(tN, vec2(k * 2.3 + x * 3., v * 7.)).r;
-  float n = n1 * .30 + n2 * .38 + n3 * .32, tear = mix(.45, .62, smoothstep(.03, .7, b.z)) - b.x * .04, body = 1. - a.x * a.x;
+  // the finest streaks share one pattern at one place. With a pattern each, thirty strands behind each other cancel out
+  n3 = mix(n3, texture2D(tN, vec2(w.x * .55, v * 7.)).r, .7);
+  float n = n1 * .30 + n2 * .38 + n3 * .32, tear = mix(.50, .66, smoothstep(.03, .7, b.z)) - b.x * .04, body = 1. - a.x * a.x;
   float al = smoothstep(tear, tear + .17, n * (.55 + .45 * body) + body * .10) * smoothstep(0., .55, body + (n3 - .5) * .7) * b.y * smoothstep(0., .10, b.z);
+  #ifdef SHEET
+    al = smoothstep(0., .8, body) * smoothstep(.30, .62, n1 * .6 + n3 * .4) * b.y * .55 * smoothstep(0., .10, b.z) * (1. - .45 * b.z); if (al < .01) discard; gl_FragColor = vec4(air(vec3(.26, .36, .45) * (.7 + .5 * n3) * wash(w, .2), cameraPosition, w), al);
+  #else
   if (al < .01) discard; vec3 c = mix(vec3(.46, .56, .63), vec3(1.), smoothstep(.36, .60, n2 * .5 + n3 * .5 + b.x * .08)) * (.62 + .60 * n3) * mix(.50, 1.08, fract(a.w * 57.)) * wash(w, 1. - body * .5); gl_FragColor = vec4(air(c, cameraPosition, w), al * .92);
+  #endif
   ${END}`,
-    }),
-  );
-  strands.renderOrder = 6;
-  strands.frustumCulled = false;
+        }),
+      ),
+    strands = new THREE.Group(),
+    sheet = layer(true),
+    crests = layer(false);
+  sheet.renderOrder = 5.5;
+  crests.renderOrder = 6;
+  sheet.frustumCulled = crests.frustumCulled = false;
+  strands.add(sheet, crests);
 
   // drops: each looks up its place on a path, wanders further off it after every hit, and streaks along its speed
   const K = 64,

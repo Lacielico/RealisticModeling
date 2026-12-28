@@ -72,4 +72,10 @@ Common faults:
 - Puddles everywhere: they collect in low spots, on flat ground only, and have hard edges in the reflection but soft edges in darkness.
 - Rain: small rings that grow and fade, not bouncing drops.
 
+## When falling water turns to flat grey
+- Draw two layers: first a darker, bluer, even sheet, then white crests with real gaps on top, the nearest last.
+- Share the finest streaks between all strands at the same place. With a pattern each, thirty layers cancel each other out.
+- Still flat? Hide the layers one by one. The one that brings the contrast back when hidden is the culprit.
+- The mirrored sun can burn a white hole in calm water. Limit the mirror to about (3.0, 2.4, 1.85) and let the ripples draw the glitter.
+
 Sources: [boats on waves](https://www.gamedeveloper.com/programming/water-interaction-model-for-boats-in-video-games), [height-field water](https://matthias-research.github.io/pages/publications/hfFluid.pdf), [flow maps](https://catlikecoding.com/unity/tutorials/flow/texture-distortion/), [particles, GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-23-high-speed-screen-particles), [wave models, GPU Gems](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models), [caustics, GPU Gems](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-2-rendering-water-caustics), [refraction, GPU Gems 2](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation).

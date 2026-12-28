@@ -66,7 +66,7 @@ void main(){
   #endif
   g = g / uCalm + rs + sw * far; vec3 N = normalize(vec3(-g.x, 1., -g.y)); float nv = max(dot(N, V), .02);
   float F = .02 + .98 * pow(1. - nv, 5.); F = mix(F, .55, smoothstep(.02, .0, V.y) * .3) * uOn.x;
-  vec2 uv = vR.xy / vR.w + N.xz * (.045 + .10 / (1. + dist * .2)); vec3 R = texture2D(tDiffuse, uv).rgb;
+  vec2 uv = vR.xy / vR.w + N.xz * (.045 + .10 / (1. + dist * .2)); vec3 R = min(texture2D(tDiffuse, uv).rgb, vec3(3., 2.4, 1.85)); // the mirrored sun disc would burn a white hole; the glint below draws the sparkle
   vec3 H = normalize(V + SUN); float spec = pow(max(dot(N, H), 0.), 900.) * 14. + pow(max(dot(N, H), 0.), 120.) * .5; vec3 glint = SUNC * SUNK * spec * smoothstep(0., .06, SUN.y);
   float depth = 3.; if (uLand > 0.) { vec2 t = p / uLand + .5; depth = max(0., vW.y - texture2D(tLand, t).r); }
   #ifdef PUDDLE
@@ -132,7 +132,7 @@ void main(){
   if (under) under.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   mesh.onBeforeRender = (r, s, c) => {
     if (s.overrideMaterial) return; // helper passes (soft corners) do not need a new mirror
-    mirror.call(mesh, r, s, c);
+    if (!(U.sample & 1)) mirror.call(mesh, r, s, c); // in film, every second sample can share a mirror
     if (!bend) return;
     const main = r.getRenderTarget(),
       shadows = r.shadowMap.autoUpdate;

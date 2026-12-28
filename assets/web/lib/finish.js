@@ -7,15 +7,22 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { makeSampler } from './samples.js';
 import { U, FX } from './core.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const BEAMS = {
-  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector3() }, uC: { value: new THREE.Color() }, uK: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null },
+    uSun: { value: new THREE.Vector3() },
+    uC: { value: new THREE.Color() },
+    uK: { value: 0 },
+    uDither: U.uDither,
+  },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse; uniform vec3 uSun, uC; uniform float uK; varying vec2 vUv;
-void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; if (uSun.z > 0.) { vec2 d = (uSun.xy - vUv) / 40. * .85; float n = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); vec2 p = vUv + d * n; float s = 0., w = 1.; for (int i = 0; i < 40; i++) { vec3 q = texture2D(tDiffuse, clamp(p, 0., 1.)).rgb; s += smoothstep(.7, 2.2, dot(q, vec3(.3, .5, .2))) * w; w *= .955; p += d; } c += uC * (s / 40.) * uK * uSun.z; } gl_FragColor = vec4(c, 1.); }`,
+uniform sampler2D tDiffuse; uniform vec3 uSun, uC; uniform float uK, uDither; varying vec2 vUv;
+void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; if (uSun.z > 0.) { vec2 d = (uSun.xy - vUv) / 40. * .85; float n = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))) + uDither); vec2 p = vUv + d * n; float s = 0., w = 1.; for (int i = 0; i < 40; i++) { vec3 q = texture2D(tDiffuse, clamp(p, 0., 1.)).rgb; s += smoothstep(.7, 2.2, dot(q, vec3(.3, .5, .2))) * w; w *= .955; p += d; } c += uC * (s / 40.) * uK * uSun.z; } gl_FragColor = vec4(c, 1.); }`,
 };
 const LAST = {
   uniforms: {
@@ -44,7 +51,7 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
   const use = new Set(plan.techniques),
     size = renderer.getDrawingBufferSize(new THREE.Vector2()),
     css = renderer.getSize(new THREE.Vector2());
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: T.samples }));
+  let comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: T.samples }));
   comp.setPixelRatio(renderer.getPixelRatio());
   comp.setSize(css.x, css.y);
   comp.addPass(new RenderPass(scene, camera));
@@ -81,6 +88,16 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
     dof = new BokehPass(scene, camera, { focus: focus.dist ?? 5, aperture: focus.dof, maxblur: 0.008 });
     comp.addPass(dof);
   }
+  // many samples a frame: everything above is drawn again and again and averaged, everything below runs once on the average
+  const many = T.passes > 1 ? makeSampler(renderer, size, T.passes) : null;
+  let scenePass = comp;
+  if (many) {
+    scenePass.renderToScreen = false;
+    comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType }));
+    comp.setPixelRatio(renderer.getPixelRatio());
+    comp.setSize(css.x, css.y);
+    comp.addPass(many.resolve);
+  }
   comp.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), plan.look.light === 'studio' ? 0.05 : 0.14, 0.6, 1.25));
   comp.addPass(new OutputPass());
   const last = new ShaderPass(LAST);
@@ -96,7 +113,8 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
   const v = new THREE.Vector3(),
     f = new THREE.Vector3();
   return {
-    render() {
+    many,
+    render(done = true) {
       if (beams) {
         camera.getWorldDirection(f);
         v.copy(camera.position).addScaledVector(mood.dir, 1000).project(camera);
@@ -105,6 +123,11 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
         beams.uniforms.uSun.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5, facing > 0 ? THREE.MathUtils.smoothstep(2.2 - edge, 0, 1.2) : 0);
       }
       if (dof && focus.at) dof.uniforms.focus.value = camera.position.distanceTo(focus.at);
+      if (many) {
+        scenePass.render();
+        many.add(scenePass.readBuffer.texture);
+        if (!done) return;
+      }
       comp.render();
     },
     resize() {
@@ -112,6 +135,10 @@ export function makeFinish(renderer, scene, camera, plan, mood, T, focus) {
       comp.setSize(s.x, s.y);
       const d = renderer.getDrawingBufferSize(new THREE.Vector2());
       last.uniforms.uPx.value.set(1 / d.x, 1 / d.y);
+      if (many) {
+        scenePass.setSize(s.x, s.y);
+        many.resize(d.x, d.y);
+      }
     },
   };
 }

@@ -4,7 +4,7 @@
 import sys
 
 sys.dont_write_bytecode = True
-from plan import BY, MAP, SCENE, WORDS, plan
+from plan import BY, LINKS, MAP, SCENE, WORDS, plan
 
 # sentence -> values that must hold; "+x" means the technique must be used, "-x" that it must not
 CASES = {
@@ -64,6 +64,18 @@ CASES = {
     "desert dunes landscape website background": dict(subject="landscape", t="+dunes +particles +aerial -trees -erosion"),
     "snowy mountain village at night": dict(subject="landscape", weather="snow", light="night", t="+snowpack +erosion +lantern"),
     "a perfume bottle on a stone table": dict(subject="product", t="+absorption +contact"),
+    "a realistic forest game people can walk around in, on phones": dict(
+        output="game", how="play", device="low", play="walk", t="+grounding +frametime +readable +warmup -dof"
+    ),
+    "open world game with mountains in unreal, gaming pc": dict(
+        output="game", device="high", engine="Unreal", t="+streaming +upscale +impostor -motionblur"
+    ),
+    "dark dungeon game with many torches in godot, strong computer": dict(
+        output="game", engine="Godot", light="night", t="+manylights +probes -cascades"
+    ),
+    "a trailer video for my game": dict(output="video", how="film", t="+manysamples +motionblur -grounding"),
+    "my scene looks like a game, make it more real": dict(output="web", t="-grounding"),
+    "a website where I can turn a watch": dict(output="web", subject="product", t="-grounding -manysamples"),
     "a clean modern living room without clutter": dict(subject="interior", t="-decals -edgewear"),
 }
 
@@ -73,6 +85,10 @@ def main():
         for e in WORDS[group]:
             for t in e.get("add", []) + e.get("drop", []) + e.get("use", []):
                 assert t in BY, f"unknown technique {t}"
+    for x in LINKS:
+        assert x["a"] in BY and x["b"] in BY and x["kind"] in ("first", "multiplies", "conflicts"), x
+        assert set(x["for"]) <= {"film", "web", "game"} and x["why"] and x["proof"], x
+    assert len({(x["a"], x["b"]) for x in LINKS}) == len(LINKS), "the same pair twice"
     for s in MAP["scenes"]:
         for t in s["need"] + s["maybe"] + list(s["missing"]) + list(s.get("when", {})):
             assert t in BY, f"scene {s['id']}: unknown technique {t}"
@@ -82,7 +98,7 @@ def main():
     for text, want in CASES.items():
         p = plan(text)
         flat = {**p, **p["look"]}
-        wrong = [f"{k}: wanted {v}, got {flat[k]}" for k, v in want.items() if k != "t" and flat[k] != v]
+        wrong = [f"{k}: wanted {v}, got {flat.get(k)}" for k, v in want.items() if k != "t" and flat.get(k) != v]
         wrong += [f"{t}" for t in want.get("t", "").split() if (t[1:] in p["techniques"]) != (t[0] == "+")]
         print("ok  " if not wrong else "FAIL", text, "" if not wrong else wrong)
         bad += bool(wrong)

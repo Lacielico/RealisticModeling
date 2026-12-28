@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Turn a scene into a real video, frame by frame, so it never stutters and looks the same on every device.
-//   node film.mjs <folder or address> <out folder> [--seconds 8] [--fps 30] [--size 1920x1080] [--ss 2] [--loop] [--name film]
+//   node film.mjs <folder or address> <out folder> [--seconds 8] [--fps 30] [--size 1920x1080] [--samples 12] [--quick] [--loop] [--name film]
 //                 [--params "plan=plan.json"] [--gpu high|low] [--start 0] [--fade 1] [--crf 20] [--no-av1]
+//   --samples: pictures averaged into every frame (soft edges, motion blur, lens, sun). 12 to 16 for the final film, --quick for a first look.
 // Makes <name>.mp4 (plays everywhere), <name>-av1.mp4 (smaller, newer browsers) and <name>.webp (first frame, shown while loading).
 // The page must offer window.renderAt(seconds), as assets/web/main.js does.
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ if (args.length < 2 || args[0].startsWith('--')) {
     fs
       .readFileSync(new URL(import.meta.url), 'utf8')
       .split('\n')
-      .slice(1, 7)
+      .slice(1, 8)
       .map((l) => l.slice(3))
       .join('\n'),
   );
@@ -34,8 +35,9 @@ if (!hasFfmpeg()) {
 const [width, height] = opt('size', '1920x1080').split('x').map(Number);
 const fps = +opt('fps', 30),
   seconds = +opt('seconds', 8),
-  ss = +opt('ss', 2),
-  start = +opt('start', 0),
+  samples = has('quick') ? 1 : +opt('samples', 12);
+let ss = +opt('ss', has('quick') || samples > 1 ? 1 : 2);
+const start = +opt('start', 0),
   crf = +opt('crf', 20);
 const loop = has('loop'),
   fade = loop ? +opt('fade', 1) : 0,
@@ -69,18 +71,30 @@ const YUV = 'out_color_matrix=bt709:out_range=tv';
 const server = await site(args[0]),
   page = await openPage({ width, height, dpr: 1, gpu: opt('gpu', 'high') });
 try {
-  if (
-    !(await page.go(
-      withParams(
-        server.url,
-        `${opt('params', '')}&tier=${/tier=/.test(opt('params', '')) ? new URLSearchParams(opt('params')).get('tier') : 'film'}&ss=${ss}&still`,
-      ),
-      90,
-    ))
-  )
-    throw new Error(`The scene did not start. ${page.errors.slice(0, 3).join(' | ')}`);
-  const info = await page.run('return window.realInfo');
-  console.log(`chip: ${info?.chip}\ndrawing ${frames} frames at ${width * ss}x${height * ss}, saved at ${width}x${height}`);
+  const load = async () => {
+    if (
+      !(await page.go(
+        withParams(
+          server.url,
+          `${opt('params', '')}&tier=${/tier=/.test(opt('params', '')) ? new URLSearchParams(opt('params')).get('tier') : 'film'}&ss=${ss}&samples=${samples}&fps=${fps}&still`,
+        ),
+        90,
+      ))
+    )
+      throw new Error(`The scene did not start. ${page.errors.slice(0, 3).join(' | ')}`);
+    return page.run('return window.realInfo');
+  };
+  let info = await load();
+  if (samples > 1 && !(info?.samples > 1) && !has('ss')) {
+    console.log(
+      'this page cannot average samples, so it is drawn at twice the size instead (the starter needs tier=high or film for samples)',
+    );
+    ss = 2;
+    info = await load();
+  }
+  console.log(
+    `chip: ${info?.chip}\nsamples in every frame: ${info?.samples ?? 1}\ndrawing ${frames} frames at ${width * ss}x${height * ss}, saved at ${width}x${height}`,
+  );
   const enc = ffmpeg(
     [
       '-f',

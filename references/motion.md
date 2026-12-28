@@ -35,7 +35,7 @@ Particles look fake when they are flat round stickers, all equally sharp, slidin
 
 `lib/particles.js`: `makeDrift(kind, count, seed, box, mood)` for petals, dust, gold, sand, snow, rain, fireflies and embers in any scene; `makeField(shape, count, seed, {colors, light})` for a whole page.
 
-Make every frame depend only on the time: `renderAt(t)`. Frames can then be drawn in any order, repeated, and rendered to film. Avoid adding up small steps, and avoid `Math.random()` while running.
+Make every frame depend only on the time: `renderAt(t)`. Frames can then be drawn in any order, repeated, and rendered to film. Avoid adding up small steps, and avoid `Math.random()` while running. Games are different: they follow the player, so they add up fixed steps ([games](games.md)).
 
 **Loops**: give every sine a whole number of turns in the loop, move noise on a circle, and let anything that travels fade in and out within its life. Test it: draw second 0 and second 8 and count changed pixels. In the starter, particles, dunes, snow and forests repeat exactly; simulated water does not. For the rest: Render one extra second and dissolve it into the first one (`film.mjs --loop`). Eight seconds or more hides the repeat. Do not play a clip backwards: rain, petals and water give it away.
 

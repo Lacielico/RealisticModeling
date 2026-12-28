@@ -57,7 +57,7 @@ Use this when the script cannot run, or when a word is missing: pick the closest
 | water, lake, river, ocean, sea, beach, pond, pool, waterfall, underwater, aquarium, waves | water is the main thing |
 | forest, tree, trees, flower, flowers, garden, jungle, plant, plants, blossom, sakura, rose | trees, flowers or a garden |
 | building, house, temple, castle, city, street, tower, village, town, architecture, facade, palace | a building or street seen from outside |
-| room, interior, kitchen, cafe, restaurant, bedroom, living room, office, hotel, lobby, bathroom, library | a room |
+| room, dungeon, corridor, hallway, interior, kitchen, cafe, restaurant, bedroom, living room, office, hotel | a room |
 | product, bottle, perfume, watch, phone, shoe, shoes, sneaker, sneakers, jewelry, jewellery, ring | one object, shown well |
 | fabric, cloth, silk, satin, velvet, curtain, curtains, linen, wool, denim, dress, flag | cloth or something soft |
 | particles, particle, galaxy, nebula, stardust, floating dots, glowing dots, partikel, galaksi | a page of drifting particles |
@@ -71,6 +71,7 @@ Use this when the script cannot run, or when a word is missing: pick the closest
 | background, backdrop, wallpaper, hero section, behind the text, behind my text, header, banner, screensaver, latar, latar belakang | a quiet looping picture behind text |
 | image, picture, photo, render, still, poster, shot, screenshot, thumbnail, cover, gambar, foto | one still picture |
 | seamless, tileable, texture, textures, normal map, pbr maps, texture set, texture pack, tekstur | a set of image files for a surface |
+| game, games, video game, gameplay, playable, first person, first-person, third person, third-person, platformer, rpg, open world | a game or a place people walk through |
 | website, web, webpage, page, site, landing page, interactive, browser, three.js, threejs, webgl, react | a live 3D page people can move in |
 
 ## Where it will be seen

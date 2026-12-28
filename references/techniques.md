@@ -86,16 +86,54 @@ Cost per frame when live: 0 free or baked, 1 light, 2 medium, 3 heavy. These are
 |---|---|---|---|---|---|---|---|
 | **Blue-noise sampling** | Spreads sampling error evenly, so few samples look smooth. | With soft shadows, AO, fog steps and smooth gradients. | 0 | 1 px dither at the end | noise offsets each sample | noise offsets each sample | [link](https://developer.nvidia.com/blog/rendering-in-real-time-with-spatiotemporal-blue-noise-textures-part-1/) |
 | **Geometric specular anti-aliasing** | Raises roughness where normals change faster than pixels. | Shiny bumpy surfaces that flicker when moving. | 0 | on | on | on, plus supersampling | [link](https://www.jcgt.org/published/0010/02/02/) |
-| **Temporal or multisample anti-aliasing** | Averages edges over samples or frames. | Always one kind. Thin grass and wires need it most. | 2 | 2x MSAA | 4x MSAA, or TAA if nothing ghosts | render at 2x size and scale down | [link](https://research.activision.com/publications/2020-03/dynamic-temporal-antialiasing-and-upsampling-in-call-of-duty) |
+| **Temporal or multisample anti-aliasing** | Averages edges over samples or frames. | Nearly always one kind. Thin grass and wires need it most. | 2 | 2x MSAA | 4x MSAA, or TAA if nothing ghosts | render at 2x size and scale down | [link](https://research.activision.com/publications/2020-03/dynamic-temporal-antialiasing-and-upsampling-in-call-of-duty) |
 | **Tone mapping** | Fits real brightness into a screen. | Always. AgX for scenes, Khronos Neutral when product colour must match. | 0 | on | on | on | [link](https://modelviewer.dev/examples/tone-mapping) |
 | **Complementary colour** | Leans all colours a little toward one pair of opposites, such as blue and gold: warm lights, cool shadows. | Film look, golden hour, blue hour, brands with two colours. Not when product colours must be exact. | 0 | same, a few lines in the last step | pull 10 to 15 % | pull 10 to 15 % | [link](https://igl.ethz.ch/projects/color-harmonization/) |
 | **Colour management** | Works in linear light, outputs sRGB, tags video correctly. | Always. | 0 | on | on | tag bt709, compare with the scene | [link](https://threejs.org/manual/#en/color-management) |
 | **Depth of field** | Blurs in front of and behind the subject. | Products, flowers, portraits of things. Not behind text the user must read. | 3 | skip, or blur a baked background | small, 16-32 taps | accumulate lens samples | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
 | **Motion blur** | Smears fast movement as a shutter does. | Film with fast camera moves. Rarely live. | 2 | skip | skip or very low | average 8-16 sub-frames, half-frame shutter | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
-| **Cinematic finish** | Gentle bloom, grade, vignette and grain, in that order. | Always, and always subtle. | 1 | grade and vignette only | bloom 0.1-0.25, grain 0.02 | bloom 0.1-0.25, grain 0.02 | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
+| **Cinematic finish** | Gentle bloom, grade, vignette and grain, in that order. | Films, pictures and moods. For games keep only tone mapping and light grading; vignette and grain hide things. | 1 | grade and vignette only | bloom 0.1-0.25, grain 0.02 | bloom 0.1-0.25, grain 0.02 | [link](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/) |
+| **Accumulated samples** | Draws a film frame 12 to 16 times, each at a slightly different moment, pixel place, lens point and sun point, and averages them. Smooth edges, motion blur, lens blur and soft shadows come together. | Every rendered film and final still. Never live. | 3 | skip | skip | 12-16 samples, 4x MSAA, 32-bit sum in linear light | [link](https://pbr-book.org/4ed/Sampling_and_Reconstruction/Halton_Sampler) |
 
 ## Speed
 
 | Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
 |---|---|---|---|---|---|---|---|
-| **Level of detail and impostors** | Swaps far objects for simpler meshes or pictures of themselves. | Forests, crowds, cities, big scenes. | 0 | 2 levels, cut beyond 60 m | 3 levels, pictures beyond 100 m | usually off | [link](https://discourse.threejs.org/t/a-forest-of-octahedral-impostors/85735) |
+| **Level of detail and impostors** | Swaps far objects for simpler meshes or pictures of themselves. | Forests, crowds, cities, big scenes. | 1 | 2 levels, cut beyond 60 m | 3 levels, pictures beyond 100 m | usually off | [link](https://discourse.threejs.org/t/a-forest-of-octahedral-impostors/85735) |
+
+## Games
+
+| Technique | What it does | When | Cost | Phone / laptop | Strong PC | Film | Source |
+|---|---|---|---|---|---|---|---|
+| **Frame budget, fixed step, dynamic resolution** | Gives every part of a frame a time limit, moves the game in equal steps and draws fewer pixels when the device falls behind. | Every game and every live page. | 0 | 30 or 60 a second, resolution 0.6 to 1 | 60 a second or more, resolution 0.67 to 1 | not needed | [link](https://gafferongames.com/post/fix_your_timestep/) |
+| **Shader warm-up** | Builds every material and sends every shape to the chip while loading, so the first turn or explosion does not freeze. | Every game, and live pages with several views. | 0 | while loading: compile, then look in 6 directions | same, plus one hidden copy of every effect | not needed | [link](https://threejs.org/docs/pages/WebGLRenderer.html) |
+| **Character collision and foot placement** | Keeps feet on the ground, stops at trunks and cliffs, slides along walls. With a visible body, each foot is set on the slope. | Every game with somebody who walks. | 1 | one body shape, ground height, round blocks | full collision, feet placed by animation | by hand or by animation | [link](https://docs.godotengine.org/en/stable/classes/class_characterbody3d.html) |
+| **Gameplay readability** | Keeps enemies, paths, dangers and things to pick up clearer than the scenery, also in fog, darkness and for colour-blind players. | Every game. It wins over realism whenever the two disagree. | 0 | strong outlines, almost no screen effects | subtle light or rim on what matters | not needed | [link](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/102) |
+| **Temporal upscaling** | Draws a smaller picture, shifts it by part of a pixel every frame and rebuilds the full size from earlier frames. | Games where the graphics chip is the limit. Needs motion data for everything that moves. | 1 | skip; draw at 0.75-0.85 and scale up plainly | 0.67 for quality, 0.5 for speed | not needed | [link](https://research.activision.com/publications/2020-03/dynamic-temporal-antialiasing-and-upsampling-in-call-of-duty) |
+| **Clustered (Forward+) lighting** | Cuts the view into small boxes and lights each one only with the lamps that reach it. | Many small lamps that overlap: towns at night, spells, headlights. Pointless for one sun and four lamps. | 2 | skip; 2-4 real lamps, the rest only glow | many small lamps, 4-8 of them with shadows | not needed | [link](https://diglib.eg.org/handle/10.1111/cgf.12319) |
+| **Light and reflection probes** | Stores the bounced light and the reflections at many points, so a character in a red corridor turns slightly red. | Levels that stand still with characters that move. | 1 | few baked points, one reflection per room | dense points, blended reflections | path traced or baked | [link](https://jcgt.org/published/0008/02/01/) |
+| **Impostors and level steps** | Swaps far trees and houses for simpler shapes, then for flat pictures taken from several sides. | Forests, crowds and cities with a long view. | 1 | 2-3 steps, pictures early | 3-4 steps with a soft change | real shapes | [link](https://shaderbits.com/blog/octahedral-impostors) |
+| **Occlusion and GPU culling** | Skips objects outside the view or behind others before they cost anything. | Cities, rooms, forests. The view test is built in everywhere; hidden-behind-a-wall is not. | 0 | split the world in chunks, view test only | occlusion or GPU culling from the engine | not needed | [link](https://docs.godotengine.org/en/stable/tutorials/3d/occlusion_culling.html) |
+| **World and texture streaming** | Loads the parts near the player while playing and forgets the parts behind. | Open worlds, or when pictures do not fit in memory. Not for one small level. | 1 | small chunks, small pictures, strict memory limit | chunks ahead of the player, KTX2 pictures | not needed | [link](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine) |
+| **Transparency budget** | Limits how many see-through layers cover one pixel, and draws big soft smoke in a smaller picture. | Smoke, rain, magic, dense leaves. | 1 | at most about 3 layers, small sprites | smoke at half size, at most about 8 layers | no limit | [link](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-23-high-speed-screen-particles) |
+| **Shadow cascades** | Uses several shadow pictures: a fine one around the player and coarse ones far away. | Outdoor games and long walks. A fixed small scene needs one. | 2 | skip; one shadow picture that follows the player | 3-4 pictures | one large picture | [link](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine) |
+
+## Tested or not
+
+These newer entries say whether the starter in this skill really runs them. "no" means: taken from the linked source, not tried here.
+
+| Technique | Tested here |
+|---|---|
+| Accumulated samples | yes, in the starter |
+| Frame budget, fixed step, dynamic resolution | yes, in the starter |
+| Shader warm-up | it runs in the starter; no gain measured in one small scene |
+| Character collision and foot placement | walking and blocking yes; foot placement no |
+| Gameplay readability | no |
+| Temporal upscaling | no |
+| Clustered (Forward+) lighting | no |
+| Light and reflection probes | no |
+| Impostors and level steps | no |
+| Occlusion and GPU culling | no |
+| World and texture streaming | no |
+| Transparency budget | no |
+| Shadow cascades | no |

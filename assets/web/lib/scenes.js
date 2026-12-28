@@ -106,6 +106,7 @@ function nature(scene, plan, mood, T, renderer) {
         }))
       : [];
   if (homes.length) makeCabins(scene, homes, { snow, lamps: mood.lamps, seed });
+  const blocks = homes.flatMap((h) => [-1.5, 0, 1.5].map((a) => [h.x + Math.cos(h.ry) * a, h.z - Math.sin(h.ry) * a, 2.1])); // what a player cannot walk through
   let fishes = null;
   // the rock comes first: the water, the current, the plants and the trees all depend on it
   const cliff = river?.fall ? makeCliff(L.at, river.fall, seed, { streams: T.post ? 760 : 260, fine: T.post }) : null,
@@ -278,6 +279,7 @@ function nature(scene, plan, mood, T, renderer) {
         z = eye.z - 12;
       spots[0] = [x, L.at(x, z) - 0.1, z, 1.15];
     }
+    blocks.push(...spots.map((q) => [q[0], q[2], 0.24 * q[3]]));
     const dist = (q) => Math.hypot(q[0] - eye.x, q[2] - eye.z),
       near = spots.filter((q) => dist(q) < 22),
       rest = spots.filter((q) => dist(q) >= 22);
@@ -385,6 +387,7 @@ function nature(scene, plan, mood, T, renderer) {
           y = L.at(x, z);
         if (y < -0.9 || (y > 0.5 && !dry) || (dry && r() > 0.3) || (Math.abs(x) < 1.6 && z > shore)) return null;
         const s = 0.12 + r() ** 3 * 1.0;
+        if (s > 0.35) blocks.push([x, z, s * 0.5]);
         return { p: [x, y + s * 0.08, z], s, tilt: 0.5 };
       },
       { scene, shadow: true },
@@ -409,6 +412,8 @@ function nature(scene, plan, mood, T, renderer) {
       ? V(0, eye.y + (meadow || homes.length ? 0.1 : sand ? 0.7 : 1.1), eye.z - 20)
       : V(close ? -0.4 : 0, close ? 2.3 : 2.1, eye.z - 20);
   return {
+    // grass, stones and sharp shadows are only made around the start, so the walk ends there too
+    walk: { at: L.at, blocks, start: [eye.x, eye.z], area: [eye.x, eye.z - 9, 20] },
     reach: 24,
     center: [0, 0, eye.z - 10],
     fov: pond ? 46 : close ? 50 : 42,
